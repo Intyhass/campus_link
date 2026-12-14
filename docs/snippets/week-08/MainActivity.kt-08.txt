@@ -1,0 +1,1 @@
+R.id.nav_news -> AnnouncementsFragment()

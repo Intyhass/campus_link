@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">CampusLink</string>
+    <string name="welcome">Karibu CampusLink</string>
+    <string name="enter_name">Jina lako</string>
+    <string name="device_info">Taarifa za Kifaa na Mtandao</string>
+    <string name="call_help_desk">Piga simu Msaada wa TEHAMA</string>
+    <string name="hello_guest">Habari, mgeni!</string>
+    <string name="hello_name">Habari, %1$s!</string>
+    <string name="nav_home">Nyumbani</string>
+    <string name="nav_tasks">Kazi</string>
+    <string name="nav_news">Matangazo</string>
+    <string name="nav_more">Zaidi</string>
+
+    <plurals name="pending_tasks">
+        <item quantity="one">Una kazi %d inayosubiri</item>
+        <item quantity="other">Una kazi %d zinazosubiri</item>
+    </plurals>
+</resources>

@@ -1,0 +1,16 @@
+binding.fabAdd.setOnClickListener {
+    val count = vm.tasks.value.orEmpty().size
+    val premium = PremiumManager.isPremium(requireContext())
+    if (!premium && count >= PremiumManager.FREE_TASK_LIMIT) {
+        MaterialAlertDialogBuilder(requireContext())
+             .setTitle(R.string.limit_title)
+             .setMessage(getString(R.string.limit_message, PremiumManager.FREE_TASK_LIMIT))
+             .setPositiveButton(R.string.see_premium) { _, _ ->
+                 startActivity(Intent(requireContext(), AboutActivity::class.java))
+             }
+             .setNegativeButton(android.R.string.cancel, null)
+             .show()
+    } else {
+        showAddDialog()
+    }
+}

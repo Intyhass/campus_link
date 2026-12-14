@@ -1,0 +1,37 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) load(FileInputStream(f))
+}
+
+android {
+    defaultConfig {
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+     signingConfigs {
+         create("release") {
+             if (keystoreProps.isNotEmpty()) {
+                 storeFile = file(keystoreProps["storeFile"] as String)
+                 storePassword = keystoreProps["storePassword"] as String
+                 keyAlias = keystoreProps["keyAlias"] as String
+                 keyPassword = keystoreProps["keyPassword"] as String
+             }
+         }
+     }
+
+     buildTypes {
+         release {
+             isMinifyEnabled = true
+             isShrinkResources = true
+             proguardFiles(
+                  getDefaultProguardFile("proguard-android-optimize.txt"),
+                  "proguard-rules.pro"
+             )
+             signingConfig = signingConfigs.getByName("release")
+         }
+     }
+}

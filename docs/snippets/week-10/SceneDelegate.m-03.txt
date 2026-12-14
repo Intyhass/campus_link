@@ -1,0 +1,4 @@
+- (void)sceneDidBecomeActive:(UIScene *)scene                     { NSLog(@"scene: active"); }
+- (void)sceneWillResignActive:(UIScene *)scene                    { NSLog(@"scene: resign active"); }
+- (void)sceneWillEnterForeground:(UIScene *)scene                 { NSLog(@"scene: foreground"); }
+- (void)sceneDidEnterBackground:(UIScene *)scene                  { NSLog(@"scene: background"); }

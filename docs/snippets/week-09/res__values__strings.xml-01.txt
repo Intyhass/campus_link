@@ -1,0 +1,10 @@
+<string name="open_about">About and Premium</string>
+<string name="version_fmt">Version %1$s (build %2$d)</string>
+<string name="free_plan_text">Free plan: up to 5 tasks. Premium: unlimited tasks.</string>
+<string name="premium_switch">Premium (simulated)</string>
+<string name="billing_note">In a real app this switch is replaced by a purchase flow built with the
+Google Play Billing Library.</string>
+<string name="limit_title">Free plan limit reached</string>
+<string name="limit_message">The free plan allows %1$d tasks. Upgrade to Premium for unlimited
+tasks.</string>
+<string name="see_premium">See Premium</string>

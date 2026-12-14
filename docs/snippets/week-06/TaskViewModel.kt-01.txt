@@ -1,0 +1,11 @@
+class TaskViewModel(app: Application) : AndroidViewModel(app) {
+
+     private val repo = TaskRepository(app)
+     private val _tasks = MutableLiveData<List<Task>>(emptyList())
+     val tasks: LiveData<List<Task>> = _tasks
+
+     init {
+         repo.load { _tasks.value = it.sortedForDisplay() }
+     }
+
+     // add, toggle, delete and refresh stay exactly as in Week 5

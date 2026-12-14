@@ -1,0 +1,4 @@
+<string name="offline_banner">You are offline</string>
+<string name="test_reminder">Send a test reminder (10 seconds)</string>
+<string name="test_reminder_text">This is a CampusLink test reminder</string>
+<string name="reminder_set">Reminder set. Lock or leave the app and wait.</string>

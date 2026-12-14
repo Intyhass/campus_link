@@ -1,0 +1,438 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 8: Internet Resources
+  Session goal: connect CampusLink to the internet. You will download JSON over HTTPS, parse it,
+  show it in a list, cache it for offline use, and open a web page inside the app.
+
+Key concepts to cover in class
+   • HTTP essentials: URL, methods (GET and POST), status codes, headers, JSON as the common
+     payload format.
+   • HTTPS and why Android blocks clear-text traffic by default (network security configuration).
+   • The INTERNET permission, timeouts, and handling failure: no network, slow network, server
+     error, malformed data.
+   • Network calls never run on the main thread (NetworkOnMainThreadException).
+   • Libraries such as Retrofit, OkHttp and Coil, and what they wrap. WebView for showing web
+     content and its security implications.
+   • Kenyan context: consuming public APIs such as weather, exchange rates or M-Pesa Daraja, and
+     designing for expensive and intermittent data.
+
+What we add to CampusLink
+   • AnnouncementApi: fetch and parse a JSON feed with HttpURLConnection on Dispatchers.IO.
+   • AnnouncementsViewModel: loads data, saves a copy to disk, and falls back to the copy when
+       offline.
+   • The News tab with pull-to-refresh, and a WebView screen for the student portal.
+The feed below uses a free public test API that returns sample posts. Replace the address with your
+institution's real announcements endpoint when one is available.
+
+Step 1: Permission, dependency and manifest
+app/src/main/AndroidManifest.xml (permission above application, activity inside it)
+ <uses-permission android:name="android.permission.INTERNET" />
+
+ <activity
+     android:name=".PortalActivity"
+     android:exported="false"
+     android:parentActivityName=".MainActivity" />
+
+
+
+app/build.gradle.kts (dependencies block)
+ implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+
+
+
+
+Step 2: The network and parsing layer
+AnnouncementApi.kt
+ package com.example.campuslink
+
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import org.json.JSONArray
+ import java.io.IOException
+ import java.net.HttpURLConnection
+ import java.net.URL
+
+ data class Announcement(val id: Int, val title: String, val body: String)
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 42 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ object AnnouncementApi {
+
+      // Replace with your institution's endpoint.
+      private const val FEED_URL = "https://jsonplaceholder.typicode.com/posts?_limit=15"
+
+      /** Downloads the raw JSON text. Throws IOException on any failure. */
+      suspend fun fetchJson(): String = withContext(Dispatchers.IO) {
+          val connection = URL(FEED_URL).openConnection() as HttpURLConnection
+          try {
+              connection.connectTimeout = 8000
+              connection.readTimeout = 8000
+              connection.requestMethod = "GET"
+              connection.setRequestProperty("Accept", "application/json")
+
+               val code = connection.responseCode
+               if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
+               connection.inputStream.bufferedReader().use { it.readText() }
+           } finally {
+               connection.disconnect()
+           }
+      }
+
+      fun parse(json: String): List<Announcement> {
+          val array = JSONArray(json)
+          return (0 until array.length()).map { i ->
+              val o = array.getJSONObject(i)
+              Announcement(o.getInt("id"), o.getString("title"), o.getString("body"))
+          }
+      }
+ }
+
+
+
+AnnouncementsViewModel.kt
+ package com.example.campuslink
+
+ import android.app.Application
+ import androidx.lifecycle.AndroidViewModel
+ import androidx.lifecycle.LiveData
+ import androidx.lifecycle.MutableLiveData
+ import androidx.lifecycle.viewModelScope
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import java.io.File
+
+ class AnnouncementsViewModel(app: Application) : AndroidViewModel(app) {
+
+      private val cacheFile = File(app.filesDir, "announcements.json")
+
+      private val _items = MutableLiveData<List<Announcement>>(emptyList())
+      val items: LiveData<List<Announcement>> = _items
+
+      private val _loading = MutableLiveData(false)
+      val loading: LiveData<Boolean> = _loading
+
+      private val _message = MutableLiveData<String?>(null)
+      val message: LiveData<String?> = _message
+
+      fun refresh() {
+          viewModelScope.launch {
+              _loading.value = true
+              try {
+                  val json = AnnouncementApi.fetchJson()
+                  val list = AnnouncementApi.parse(json)
+                  withContext(Dispatchers.IO) { cacheFile.writeText(json) }
+                  _items.value = list
+                  _message.value = null
+              } catch (e: Exception) {
+                  if (e is CancellationException) throw e
+                  val cached = withContext(Dispatchers.IO) { readCache() }
+                  _items.value = cached
+                  _message.value =
+                      if (cached.isEmpty()) "Could not load announcements. Check your connection."
+                      else "Offline: showing the last saved announcements."
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 43 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 } finally {
+                     _loading.value = false
+                 }
+           }
+      }
+
+      private fun readCache(): List<Announcement> = try {
+          if (cacheFile.exists()) AnnouncementApi.parse(cacheFile.readText()) else emptyList()
+      } catch (e: Exception) {
+          emptyList()
+      }
+ }
+
+
+
+
+Step 3: The News screen
+res/layout/item_announcement.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <com.google.android.material.card.MaterialCardView
+     xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_margin="6dp"
+     app:cardCornerRadius="12dp"
+     app:cardElevation="2dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:padding="12dp">
+
+           <TextView
+               android:id="@+id/tvTitle"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:textSize="16sp"
+               android:textStyle="bold" />
+
+         <TextView
+             android:id="@+id/tvBody"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="4dp"
+             android:textSize="14sp" />
+     </LinearLayout>
+ </com.google.android.material.card.MaterialCardView>
+
+
+
+res/layout/fragment_announcements.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:orientation="vertical">
+
+      <TextView
+          android:id="@+id/tvMessage"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="#FFF3CD"
+          android:padding="12dp"
+          android:textColor="#664D03"
+          android:visibility="gone" />
+
+      <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+          android:id="@+id/swipe"
+          android:layout_width="match_parent"
+          android:layout_height="0dp"
+          android:layout_weight="1">
+
+           <androidx.recyclerview.widget.RecyclerView
+               android:id="@+id/recycler"
+               android:layout_width="match_parent"
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 44 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+             android:layout_height="match_parent"
+             android:padding="8dp" />
+     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+ </LinearLayout>
+
+
+
+AnnouncementAdapter.kt
+ package com.example.campuslink
+
+ import android.view.LayoutInflater
+ import android.view.ViewGroup
+ import androidx.recyclerview.widget.DiffUtil
+ import androidx.recyclerview.widget.ListAdapter
+ import androidx.recyclerview.widget.RecyclerView
+ import com.example.campuslink.databinding.ItemAnnouncementBinding
+
+ class AnnouncementAdapter :
+     ListAdapter<Announcement, AnnouncementAdapter.VH>(Diff) {
+
+      object Diff : DiffUtil.ItemCallback<Announcement>() {
+          override fun areItemsTheSame(a: Announcement, b: Announcement) = a.id == b.id
+          override fun areContentsTheSame(a: Announcement, b: Announcement) = a == b
+      }
+
+      class VH(val b: ItemAnnouncementBinding) : RecyclerView.ViewHolder(b.root)
+
+      override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+          VH(ItemAnnouncementBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+      override fun onBindViewHolder(holder: VH, position: Int) {
+          val item = getItem(position)
+          holder.b.tvTitle.text = item.title.replaceFirstChar { it.uppercase() }
+          holder.b.tvBody.text = item.body
+      }
+ }
+
+
+
+AnnouncementsFragment.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import androidx.fragment.app.Fragment
+ import androidx.fragment.app.viewModels
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import com.example.campuslink.databinding.FragmentAnnouncementsBinding
+
+ class AnnouncementsFragment : Fragment() {
+
+      private var _binding: FragmentAnnouncementsBinding? = null
+      private val binding get() = _binding!!
+      private val vm: AnnouncementsViewModel by viewModels()
+
+      override fun onCreateView(
+          inflater: LayoutInflater,
+          container: ViewGroup?,
+          savedInstanceState: Bundle?
+      ): View {
+          _binding = FragmentAnnouncementsBinding.inflate(inflater, container, false)
+          return binding.root
+      }
+
+      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+          val adapter = AnnouncementAdapter()
+          binding.recycler.layoutManager = LinearLayoutManager(requireContext())
+          binding.recycler.adapter = adapter
+          binding.swipe.setOnRefreshListener { vm.refresh() }
+
+           vm.items.observe(viewLifecycleOwner) { adapter.submitList(it) }
+           vm.loading.observe(viewLifecycleOwner) { binding.swipe.isRefreshing = it }
+           vm.message.observe(viewLifecycleOwner) { msg ->
+               binding.tvMessage.text = msg.orEmpty()
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 45 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 binding.tvMessage.visibility = if (msg.isNullOrEmpty()) View.GONE else View.VISIBLE
+           }
+
+           if (vm.items.value.isNullOrEmpty()) vm.refresh()
+      }
+
+      override fun onDestroyView() {
+          super.onDestroyView()
+          _binding = null
+      }
+ }
+
+
+
+In MainActivity change the news line:
+MainActivity.kt (one line changes)
+ R.id.nav_news -> AnnouncementsFragment()
+
+
+
+
+Step 4: A WebView screen
+PortalActivity.kt
+ package com.example.campuslink
+
+ import android.annotation.SuppressLint
+ import android.os.Bundle
+ import android.webkit.WebView
+ import android.webkit.WebViewClient
+ import androidx.activity.addCallback
+ import androidx.appcompat.app.AppCompatActivity
+
+ class PortalActivity : AppCompatActivity() {
+
+      private lateinit var web: WebView
+
+      @SuppressLint("SetJavaScriptEnabled")
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          title = "Student Portal"
+          supportActionBar?.setDisplayHomeAsUpEnabled(true)
+
+           web = WebView(this)
+           setContentView(web)
+           web.webViewClient = WebViewClient()                           // keep navigation inside the app
+           web.settings.javaScriptEnabled = true                          // only for sites you trust
+           web.loadUrl(PORTAL_URL)
+
+           onBackPressedDispatcher.addCallback(this) {
+               if (web.canGoBack()) web.goBack() else finish()
+           }
+      }
+
+      companion object {
+          // Change this to your institution's student portal address.
+          private const val PORTAL_URL = "https://www.mua.ac.ke"
+      }
+ }
+
+
+
+res/values/strings.xml (additions)
+ <string name="open_portal">Student portal (WebView)</string>
+
+
+
+res/layout/fragment_more.xml (add below the lab button)
+ <Button
+     android:id="@+id/btnPortal"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_marginTop="8dp"
+     android:text="@string/open_portal" />
+
+
+
+
+The Management University of Africa | School of Science and Technology                                       Page 46 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+MoreFragment.kt (add inside onViewCreated)
+ binding.btnPortal.setOnClickListener {
+     startActivity(Intent(requireContext(), PortalActivity::class.java))
+ }
+
+
+
+
+Test it
+   • Open the News tab with a connection and confirm that fifteen items appear. Pull down to
+     refresh.
+   • Turn on airplane mode, force-stop the app, open News and confirm that the saved items
+     appear with the yellow offline message and that the red banner from Week 5 is visible.
+   • Change FEED_URL to a misspelt address and confirm that the app shows a friendly message
+     instead of crashing.
+   • Open the student portal, follow a link, and use Back to move through the page history before
+     leaving the screen.
+
+Check your understanding
+   • Why does fetchJson run on Dispatchers.IO, and which exception would you get if it ran on the
+     main thread?
+   • List three things that can go wrong with a network request and how CampusLink handles each.
+   • What risks come with enabling JavaScript in a WebView, and how do you reduce them?
+
+Extension task
+Replace HttpURLConnection with Retrofit and a Moshi or Gson converter, then compare the amount
+of code. Also move the two hard-coded strings in AnnouncementsViewModel into strings.xml so that
+they can be translated into Swahili.
+
+
+
+
+The Management University of Africa | School of Science and Technology                   Page 47 of 77

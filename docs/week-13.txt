@@ -1,0 +1,382 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 13: Building a Simple User Interface in iOS
+  Session goal: build proper screens in UIKit using Auto Layout and stack views: a task entry form
+  with validation and a date picker, and an announcements feed that downloads JSON with
+  NSURLSession. This completes the iOS counterpart of Weeks 4 and 8.
+
+Key concepts to cover in class
+   • Views and the view hierarchy; frames versus Auto Layout constraints; anchors, safe area and
+     content hugging.
+   • UIStackView for forms and rows; UILabel, UITextField, UISwitch, UIDatePicker, UIButton,
+     UIRefreshControl.
+   • Semantic colours and Dynamic Type so screens adapt to Dark Mode and text size.
+   • Presenting modally, delegates to return data, and validating input with UIAlertController.
+   • Networking with NSURLSession: the completion handler runs on a background queue, so UI
+     updates go through dispatch_async to the main queue.
+   • App Transport Security: HTTPS by default, similar to Android's clear-text rule.
+ Week 4 and 8 (Android)                             Week 13 (iOS)
+ ConstraintLayout and LinearLayout                  Auto Layout anchors and UIStackView
+ TextInputLayout with error text                    UITextField with a UIAlertController message
+ MaterialDatePicker                                 UIDatePicker (compact style)
+ SwipeRefreshLayout                                 UIRefreshControl
+ HttpURLConnection on Dispatchers.IO                NSURLSession data task, then dispatch to the main queue
+ Cached JSON in filesDir                            Cached JSON in the Caches directory
+
+
+
+What we add to CampusLink for iPhone
+   • AddTaskViewController: a form with title, course, due date and a reminder switch.
+   • TasksViewController updated to present the form and receive the new task through a
+     delegate.
+   • AnnouncementsViewController: a News tab with pull-to-refresh and an offline cache.
+
+Step 1: The task form
+AddTaskViewController.h
+ #import <UIKit/UIKit.h>
+ #import "CLTask.h"
+
+ @class AddTaskViewController;
+
+ @protocol AddTaskViewControllerDelegate <NSObject>
+ - (void)addTaskViewController:(AddTaskViewController *)controller
+                 didCreateTask:(CLTask *)task
+                        remind:(BOOL)remind;
+ @end
+
+ @interface AddTaskViewController : UIViewController
+ @property (nonatomic, weak) id<AddTaskViewControllerDelegate> delegate;
+ @end
+
+
+
+
+The Management University of Africa | School of Science and Technology                                        Page 67 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+AddTaskViewController.m
+ #import "AddTaskViewController.h"
+
+ @interface AddTaskViewController ()
+ @property (nonatomic, strong) UITextField *titleField;
+ @property (nonatomic, strong) UITextField *courseField;
+ @property (nonatomic, strong) UIDatePicker *datePicker;
+ @property (nonatomic, strong) UISwitch *remindSwitch;
+ @end
+
+ @implementation AddTaskViewController
+
+ - (void)viewDidLoad {
+     [super viewDidLoad];
+     self.title = @"New Task";
+     self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+     self.navigationItem.leftBarButtonItem =
+         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
+                                                       target:self
+                                                       action:@selector(cancelTapped)];
+     self.navigationItem.rightBarButtonItem =
+         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSave
+                                                       target:self
+                                                       action:@selector(saveTapped)];
+
+      self.titleField = [self fieldWithPlaceholder:@"Task title"];
+      self.courseField = [self fieldWithPlaceholder:@"Course (for example BBIT 401)"];
+
+      self.datePicker = [[UIDatePicker alloc] init];
+      self.datePicker.datePickerMode = UIDatePickerModeDate;
+      self.datePicker.preferredDatePickerStyle = UIDatePickerStyleCompact;
+      self.datePicker.minimumDate = [NSDate date];
+
+      self.remindSwitch = [[UISwitch alloc] init];
+      self.remindSwitch.on = YES;
+
+      UIStackView *form = [[UIStackView alloc] initWithArrangedSubviews:@[
+          self.titleField,
+          self.courseField,
+          [self rowWithText:@"Due date" control:self.datePicker],
+          [self rowWithText:@"Remind me" control:self.remindSwitch]
+      ]];
+      form.axis = UILayoutConstraintAxisVertical;
+      form.spacing = 16;
+      form.translatesAutoresizingMaskIntoConstraints = NO;
+      [self.view addSubview:form];
+
+      UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+      [NSLayoutConstraint activateConstraints:@[
+          [form.topAnchor constraintEqualToAnchor:safe.topAnchor constant:24],
+          [form.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+          [form.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16]
+      ]];
+ }
+
+ #pragma mark - View helpers
+
+ - (UITextField *)fieldWithPlaceholder:(NSString *)placeholder {
+     UITextField *field = [[UITextField alloc] init];
+     field.placeholder = placeholder;
+     field.borderStyle = UITextBorderStyleRoundedRect;
+     field.returnKeyType = UIReturnKeyDone;
+     return field;
+ }
+
+ - (UIStackView *)rowWithText:(NSString *)text control:(UIView *)control {
+     UILabel *label = [[UILabel alloc] init];
+     label.text = text;
+     label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+     label.adjustsFontForContentSizeCategory = YES;
+
+      UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, control]];
+      row.axis = UILayoutConstraintAxisHorizontal;
+      row.distribution = UIStackViewDistributionEqualSpacing;
+      row.alignment = UIStackViewAlignmentCenter;
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 68 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+        return row;
+ }
+
+ #pragma mark - Actions
+
+ - (void)cancelTapped {
+     [self dismissViewControllerAnimated:YES completion:nil];
+ }
+
+ - (void)saveTapped {
+     NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+     NSString *title = [self.titleField.text stringByTrimmingCharactersInSet:blank];
+     NSString *course = [self.courseField.text stringByTrimmingCharactersInSet:blank];
+
+        if (title.length == 0) {
+            UIAlertController *alert =
+                [UIAlertController alertControllerWithTitle:@"Title required"
+                                                    message:@"Please enter a task title."
+                                             preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK"
+                                                      style:UIAlertActionStyleDefault
+                                                    handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+
+        CLTask *task = [[CLTask alloc] initWithTitle:title
+                                              course:(course.length ? course : @"General")
+                                             dueDate:self.datePicker.date];
+        [self.delegate addTaskViewController:self
+                               didCreateTask:task
+                                      remind:self.remindSwitch.isOn];
+        [self dismissViewControllerAnimated:YES completion:nil];
+ }
+
+ @end
+
+
+
+
+Step 2: Present the form from the Tasks screen
+In TasksViewController.m add the two imports and the class extension near the top, then replace the
+addTapped method from Week 12 and add the delegate method.
+TasksViewController.m (changes)
+ #import "AddTaskViewController.h"
+
+ @interface TasksViewController () <AddTaskViewControllerDelegate>
+ @end
+
+ - (void)addTapped {
+     AddTaskViewController *form = [[AddTaskViewController alloc] init];
+     form.delegate = self;
+     UINavigationController *nav =
+         [[UINavigationController alloc] initWithRootViewController:form];
+     [self presentViewController:nav animated:YES completion:nil];
+ }
+
+ - (void)addTaskViewController:(AddTaskViewController *)controller
+                 didCreateTask:(CLTask *)task
+                        remind:(BOOL)remind {
+     [CLTaskStore.shared addTask:task];
+     if (remind) {
+         // Twelve hours before the due date, but at least 10 seconds from now.
+         NSTimeInterval lead = [task.dueDate timeIntervalSinceNow] - 12 * 60 * 60;
+         [CLReminderScheduler scheduleReminderForTask:task afterSeconds:MAX(lead, 10)];
+     }
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 69 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 3: The announcements feed
+Create AnnouncementsViewController as a subclass of UITableViewController with a plain header
+file, as before.
+AnnouncementsViewController.h
+ #import <UIKit/UIKit.h>
+
+ @interface AnnouncementsViewController : UITableViewController
+ @end
+
+
+
+AnnouncementsViewController.m
+ #import "AnnouncementsViewController.h"
+
+ // Replace with your institution's endpoint.
+ static NSString * const kFeedURL = @"https://jsonplaceholder.typicode.com/posts?_limit=15";
+
+ @interface AnnouncementsViewController ()
+ @property (nonatomic, copy) NSArray<NSDictionary *> *items;
+ @end
+
+ @implementation AnnouncementsViewController
+
+ - (void)viewDidLoad {
+     [super viewDidLoad];
+     self.title = @"Announcements";
+     self.items = @[];
+
+      self.refreshControl = [[UIRefreshControl alloc] init];
+      [self.refreshControl addTarget:self
+                              action:@selector(loadAnnouncements)
+                    forControlEvents:UIControlEventValueChanged];
+      [self loadAnnouncements];
+ }
+
+ - (NSString *)cachePath {
+     NSString *caches = NSSearchPathForDirectoriesInDomains(
+         NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+     return [caches stringByAppendingPathComponent:@"announcements.json"];
+ }
+
+ - (void)loadAnnouncements {
+     __weak typeof(self) weakSelf = self;
+     NSURL *url = [NSURL URLWithString:kFeedURL];
+
+      NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
+          completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+              // This block runs on a BACKGROUND queue.
+              NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+              NSArray *parsed = nil;
+              if (!error && status == 200 && data) {
+                  id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                  if ([json isKindOfClass:[NSArray class]]) {
+                      parsed = json;
+                      [data writeToFile:[weakSelf cachePath] atomically:YES];
+                  }
+              }
+              // Touch the UI only on the main queue.
+              dispatch_async(dispatch_get_main_queue(), ^{
+                  [weakSelf finishLoadingWith:parsed];
+              });
+          }];
+      [task resume];
+ }
+
+ - (void)finishLoadingWith:(NSArray *)parsed {
+     [self.refreshControl endRefreshing];
+     if (parsed) {
+         self.items = parsed;
+         self.title = @"Announcements";
+     } else {
+         NSData *cached = [NSData dataWithContentsOfFile:[self cachePath]];
+         id json = cached ? [NSJSONSerialization JSONObjectWithData:cached
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 70 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                                                               options:0
+                                                                 error:nil] : nil;
+            self.items = [json isKindOfClass:[NSArray class]] ? json : @[];
+            self.title = @"Announcements (offline)";
+        }
+        [self.tableView reloadData];
+ }
+
+ #pragma mark - UITableViewDataSource
+
+ - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+     return self.items.count;
+ }
+
+ - (UITableViewCell *)tableView:(UITableView *)tableView
+          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+     static NSString *cellId = @"AnnouncementCell";
+     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
+     if (!cell) {
+         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle
+                                       reuseIdentifier:cellId];
+         cell.detailTextLabel.numberOfLines = 3;
+         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+     }
+     NSDictionary *item = self.items[indexPath.row];
+     cell.textLabel.text = item[@"title"];
+     cell.detailTextLabel.text = item[@"body"];
+     return cell;
+ }
+
+ @end
+
+
+
+Finally add the News tab in SceneDelegate.m: import AnnouncementsViewController.h and insert
+this element into the viewControllers array, between Tasks and Device:
+SceneDelegate.m (new array element)
+ [self navWithRoot:[[AnnouncementsViewController alloc]
+                       initWithStyle:UITableViewStylePlain]
+             title:@"News" symbol:@"newspaper"],
+
+
+
+
+Test it
+     • Add a task with an empty title and confirm the alert appears. Add one with a date three days
+       ahead and the reminder switch on; confirm it appears in the list.
+     • Rotate the simulator and try the largest text size (Settings, Accessibility, Display and Text Size,
+       Larger Text). Confirm that the form still works.
+     • Open News with a connection, pull to refresh, then turn the Mac's Wi-Fi off, quit and relaunch:
+       the title should change to offline and the cached items should remain.
+     • Switch to Dark Mode and check every screen.
+
+Check your understanding
+     • Why must UI updates be dispatched to the main queue inside the NSURLSession completion
+       handler?
+     • What is the advantage of UIStackView over hand-written constraints for a form?
+     • Compare the Android and iOS approaches to validation feedback. Which gives better guidance
+       to a user, and why?
+
+
+
+
+The Management University of Africa | School of Science and Technology                          Page 71 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Extension task
+Replace the announcement cells with a custom UITableViewCell subclass that uses Auto Layout and
+self-sizing so that long titles wrap. Then add a detail screen that opens when a row is tapped, using
+pushViewController:animated:.
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 72 of 77

@@ -1,0 +1,4 @@
+<string name="open_lab">Background Lab</string>
+<string name="lab_freeze">Slow job on the MAIN thread</string>
+<string name="lab_thread">Slow job on a WORKER thread</string>
+<string name="lab_service">Start service in another process</string>

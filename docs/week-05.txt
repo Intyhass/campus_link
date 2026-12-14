@@ -1,0 +1,490 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 5: Broadcast Receivers
+  Session goal: understand how Android announces events to apps, and use both kinds of receiver:
+  one registered in code while the app is visible, and one declared in the manifest that is woken by
+  an alarm.
+
+Key concepts to cover in class
+   • The broadcast model: the system or an app sends an Intent, and every interested receiver gets
+     a callback in onReceive.
+   • Dynamic registration (in code, tied to a lifecycle) versus manifest declaration (works when the
+     app is not running).
+   • Limits on implicit broadcasts since Android 8, and why most system events must be registered
+     dynamically.
+   • Ordered versus normal broadcasts, exported versus non-exported receivers, and the 10-
+     second onReceive budget.
+   • Modern replacements: NetworkCallback instead of the old connectivity broadcast, and
+     AlarmManager or WorkManager for scheduled work.
+   • Notifications: channels (Android 8) and the POST_NOTIFICATIONS runtime permission
+     (Android 13).
+
+What we add to CampusLink
+   • SystemEventsReceiver: shows a message when the battery is low, the charger is connected or
+     removed, or airplane mode changes.
+   • NetworkMonitor: a LiveData that drives an Offline banner.
+   • ReminderScheduler and ReminderReceiver: an alarm fires a receiver that posts a notification.
+   • The More tab, with a button that sets a test reminder for 10 seconds from now.
+
+Step 1: Manifest entries
+app/src/main/AndroidManifest.xml (permission above application, receiver inside it)
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+ <receiver
+     android:name=".ReminderReceiver"
+     android:exported="false" />
+
+
+
+
+Step 2: A receiver registered in code
+SystemEventsReceiver.kt
+ package com.example.campuslink
+
+ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+ import android.content.IntentFilter
+
+ class SystemEventsReceiver(
+     private val onEvent: (String) -> Unit
+ ) : BroadcastReceiver() {
+
+      override fun onReceive(context: Context, intent: Intent) {
+          val message = when (intent.action) {
+              Intent.ACTION_BATTERY_LOW -> "Battery low. Save your work."
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 24 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 Intent.ACTION_BATTERY_OKAY -> "Battery level is OK again."
+                 Intent.ACTION_POWER_CONNECTED -> "Charger connected."
+                 Intent.ACTION_POWER_DISCONNECTED -> "Charger disconnected."
+                 Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
+                     val on = intent.getBooleanExtra("state", false)
+                     if (on) "Airplane mode ON" else "Airplane mode OFF"
+                 }
+                 else -> return
+           }
+           onEvent(message)
+      }
+
+      companion object {
+          fun filter() = IntentFilter().apply {
+              addAction(Intent.ACTION_BATTERY_LOW)
+              addAction(Intent.ACTION_BATTERY_OKAY)
+              addAction(Intent.ACTION_POWER_CONNECTED)
+              addAction(Intent.ACTION_POWER_DISCONNECTED)
+              addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+          }
+      }
+ }
+
+
+
+
+Step 3: Watching the network
+The old CONNECTIVITY_ACTION broadcast is deprecated. A NetworkCallback wrapped in LiveData is
+the current approach, and it registers only while something is observing.
+NetworkMonitor.kt
+ package com.example.campuslink
+
+ import android.content.Context
+ import android.net.ConnectivityManager
+ import android.net.Network
+ import android.net.NetworkCapabilities
+ import androidx.lifecycle.LiveData
+
+ class NetworkMonitor(context: Context) : LiveData<Boolean>() {
+
+      private val cm = context.applicationContext
+          .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+      private val callback = object : ConnectivityManager.NetworkCallback() {
+          override fun onAvailable(network: Network) = postValue(true)
+          override fun onLost(network: Network) = postValue(false)
+      }
+
+      override fun onActive() {
+          value = isOnlineNow()
+          cm.registerDefaultNetworkCallback(callback)
+      }
+
+      override fun onInactive() {
+          cm.unregisterNetworkCallback(callback)
+      }
+
+      private fun isOnlineNow(): Boolean {
+          val network = cm.activeNetwork ?: return false
+          val caps = cm.getNetworkCapabilities(network) ?: return false
+          return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+      }
+ }
+
+
+
+
+Step 4: Notifications and a manifest-declared receiver
+NotificationHelper.kt
+ package com.example.campuslink
+
+ import android.app.NotificationChannel
+ import android.app.NotificationManager
+
+
+
+The Management University of Africa | School of Science and Technology               Page 25 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ import android.content.Context
+ import android.os.Build
+
+ object NotificationHelper {
+
+      const val CHANNEL_ID = "reminders"
+
+      fun ensureChannel(context: Context) {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              val channel = NotificationChannel(
+                  CHANNEL_ID, "Task reminders", NotificationManager.IMPORTANCE_DEFAULT
+              )
+              channel.description = "Reminders for upcoming tasks"
+              context.getSystemService(NotificationManager::class.java)
+                  .createNotificationChannel(channel)
+          }
+      }
+ }
+
+
+
+ReminderReceiver.kt
+ package com.example.campuslink
+
+ import android.Manifest
+ import android.annotation.SuppressLint
+ import android.app.PendingIntent
+ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+ import android.content.pm.PackageManager
+ import android.os.Build
+ import androidx.core.app.NotificationCompat
+ import androidx.core.app.NotificationManagerCompat
+ import androidx.core.content.ContextCompat
+
+ class ReminderReceiver : BroadcastReceiver() {
+
+      @SuppressLint("MissingPermission")
+      override fun onReceive(context: Context, intent: Intent) {
+          val title = intent.getStringExtra(EXTRA_TITLE) ?: "Task reminder"
+          val id = intent.getIntExtra(EXTRA_ID, 0)
+
+           val allowed = Build.VERSION.SDK_INT < 33 ||
+               ContextCompat.checkSelfPermission(
+                   context, Manifest.permission.POST_NOTIFICATIONS
+               ) == PackageManager.PERMISSION_GRANTED
+           if (!allowed) return
+
+           NotificationHelper.ensureChannel(context)
+           val open = PendingIntent.getActivity(
+               context, 0, Intent(context, MainActivity::class.java),
+               PendingIntent.FLAG_IMMUTABLE
+           )
+           val notification = NotificationCompat.Builder(context, NotificationHelper.CHANNEL_ID)
+               .setSmallIcon(android.R.drawable.ic_popup_reminder)
+               .setContentTitle("CampusLink reminder")
+               .setContentText(title)
+               .setContentIntent(open)
+               .setAutoCancel(true)
+               .build()
+           NotificationManagerCompat.from(context).notify(id, notification)
+      }
+
+      companion object {
+          const val EXTRA_TITLE = "title"
+          const val EXTRA_ID = "id"
+      }
+ }
+
+
+
+ReminderScheduler.kt
+ package com.example.campuslink
+
+ import android.app.AlarmManager
+ import android.app.PendingIntent
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 26 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ import android.content.Context
+ import android.content.Intent
+
+ object ReminderScheduler {
+
+      fun schedule(context: Context, id: Int, title: String, triggerAtMillis: Long) {
+          val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+          val intent = Intent(context, ReminderReceiver::class.java).apply {
+              putExtra(ReminderReceiver.EXTRA_TITLE, title)
+              putExtra(ReminderReceiver.EXTRA_ID, id)
+          }
+          val pending = PendingIntent.getBroadcast(
+              context, id, intent,
+              PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+          )
+          // Inexact alarm: needs no special permission and may fire a little late
+          // to save battery. That is deliberate.
+          alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+      }
+ }
+
+
+
+Schedule a reminder 12 hours before every new task is due. Replace the add function in
+TaskViewModel:
+TaskViewModel.kt (replace the add function)
+ fun add(title: String, course: String, dueDate: Long) {
+     val task = Task(System.currentTimeMillis(), title, course, dueDate)
+     repo.add(task)
+     refresh()
+
+      val remindAt = dueDate - 12L * 60 * 60 * 1000
+      if (remindAt > System.currentTimeMillis()) {
+          ReminderScheduler.schedule(getApplication<Application>(), task.id.toInt(), title, remindAt)
+      }
+ }
+
+
+
+
+Step 5: The More tab
+res/values/strings.xml (additions)
+ <string name="offline_banner">You are offline</string>
+ <string name="test_reminder">Send a test reminder (10 seconds)</string>
+ <string name="test_reminder_text">This is a CampusLink test reminder</string>
+ <string name="reminder_set">Reminder set. Lock or leave the app and wait.</string>
+
+
+
+res/layout/fragment_more.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:orientation="vertical"
+     android:padding="24dp">
+
+      <Button
+          android:id="@+id/btnTestReminder"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/test_reminder" />
+
+     <!-- More buttons are added here in Weeks 6, 8 and 9 -->
+ </LinearLayout>
+
+
+
+MoreFragment.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.Toast
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 27 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ import androidx.fragment.app.Fragment
+ import com.example.campuslink.databinding.FragmentMoreBinding
+
+ class MoreFragment : Fragment() {
+
+      private var _binding: FragmentMoreBinding? = null
+      private val binding get() = _binding!!
+
+      override fun onCreateView(
+          inflater: LayoutInflater,
+          container: ViewGroup?,
+          savedInstanceState: Bundle?
+      ): View {
+          _binding = FragmentMoreBinding.inflate(inflater, container, false)
+          return binding.root
+      }
+
+      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+          binding.btnTestReminder.setOnClickListener {
+              val ctx = requireContext()
+              val at = System.currentTimeMillis() + 10_000
+              ReminderScheduler.schedule(ctx, 9999, getString(R.string.test_reminder_text), at)
+              Toast.makeText(ctx, R.string.reminder_set, Toast.LENGTH_SHORT).show()
+          }
+      }
+
+      override fun onDestroyView() {
+          super.onDestroyView()
+          _binding = null
+      }
+ }
+
+
+
+
+Step 6: Wire everything into MainActivity
+Add the offline banner as the first child of the LinearLayout in activity_main.xml:
+res/layout/activity_main.xml (add above the FragmentContainerView)
+ <TextView
+     android:id="@+id/tvOffline"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:background="#B00020"
+     android:gravity="center"
+     android:padding="6dp"
+     android:text="@string/offline_banner"
+     android:textColor="#FFFFFF"
+     android:visibility="gone" />
+
+
+
+MainActivity.kt (replace completely)
+ package com.example.campuslink
+
+ import android.Manifest
+ import android.content.pm.PackageManager
+ import android.os.Build
+ import android.os.Bundle
+ import android.view.View
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.core.content.ContextCompat
+ import androidx.fragment.app.Fragment
+ import com.example.campuslink.databinding.ActivityMainBinding
+ import com.google.android.material.snackbar.Snackbar
+
+ class MainActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityMainBinding
+
+      private val systemReceiver = SystemEventsReceiver { message ->
+          Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
+      }
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 28 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+       private val notificationPermission =
+           registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+       override fun onCreate(savedInstanceState: Bundle?) {
+           super.onCreate(savedInstanceState)
+           binding = ActivityMainBinding.inflate(layoutInflater)
+           setContentView(binding.root)
+
+           binding.bottomNav.setOnItemSelectedListener { item ->
+               val fragment: Fragment = when (item.itemId) {
+                    R.id.nav_home -> HomeFragment()
+                    R.id.nav_tasks -> TasksFragment()
+                    R.id.nav_news -> PlaceholderFragment.newInstance("News (Week 8)")
+                    else -> MoreFragment()
+               }
+               supportFragmentManager.beginTransaction()
+                    .replace(R.id.fragmentContainer, fragment)
+                    .commit()
+               true
+           }
+           if (savedInstanceState == null) {
+               binding.bottomNav.selectedItemId = R.id.nav_home
+           }
+
+           NetworkMonitor(this).observe(this) { online ->
+               binding.tvOffline.visibility = if (online) View.GONE else View.VISIBLE
+           }
+           askForNotificationPermission()
+       }
+
+       override fun onStart() {
+           super.onStart()
+           ContextCompat.registerReceiver(
+               this, systemReceiver, SystemEventsReceiver.filter(),
+               ContextCompat.RECEIVER_NOT_EXPORTED
+           )
+       }
+
+       override fun onStop() {
+           super.onStop()
+           unregisterReceiver(systemReceiver)
+       }
+
+       private fun askForNotificationPermission() {
+           if (Build.VERSION.SDK_INT >= 33) {
+               val granted = ContextCompat.checkSelfPermission(
+                   this, Manifest.permission.POST_NOTIFICATIONS
+               ) == PackageManager.PERMISSION_GRANTED
+               if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+           }
+       }
+ }
+
+
+
+
+Test it
+     • Allow notifications when asked. Open More, tap the test reminder button, press Home and
+       wait for the notification. Tap it and confirm that CampusLink opens.
+     • Turn on airplane mode and watch the Snackbar and the red Offline banner. Turn it off and
+       confirm both clear.
+     • On the emulator use the Extended controls, Battery panel, to change the charger state and
+       battery level and watch the messages.
+     • Add a task due in two days and use adb shell dumpsys alarm to find the alarm CampusLink
+       registered.
+
+Check your understanding
+     • Why is the battery receiver registered in onStart and unregistered in onStop rather than
+       declared in the manifest?
+
+
+The Management University of Africa | School of Science and Technology                      Page 29 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+   • What happens if onReceive performs a slow network call directly? Where should that work
+     go?
+   • Why is ReminderReceiver declared with exported false?
+
+Extension task
+Add a BootReceiver that listens for BOOT_COMPLETED and reschedules reminders for unfinished
+tasks after the phone restarts (this needs the RECEIVE_BOOT_COMPLETED permission and reading
+tasks from disk, which you will have after Week 6).
+
+
+
+
+The Management University of Africa | School of Science and Technology                Page 30 of 77

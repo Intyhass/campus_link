@@ -1,0 +1,318 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 7: Asynchronous Tasks
+  Session goal: move from managing threads by hand to structured asynchronous work. You will
+  build a cancellable export job with progress reporting, and learn how it maps onto the AsyncTask
+  model that older code and exam papers still use.
+
+Key concepts to cover in class
+   • Why asynchronous work is needed: keep the UI responsive during disk, database and network
+     operations.
+   • The AsyncTask model (onPreExecute, doInBackground, onProgressUpdate, onPostExecute)
+     and why it was deprecated in API 30: leaks of the Activity, trouble on configuration change,
+     and inconsistent execution order.
+   • Modern options: Executor with Handler (Week 6), Kotlin coroutines and dispatchers,
+     WorkManager for deferrable guaranteed work, and Flow or LiveData for streams of results.
+   • Coroutine basics: launch, suspend functions, Dispatchers.Main, Dispatchers.IO, lifecycleScope,
+     viewModelScope, cancellation and cooperative checks.
+ AsyncTask (legacy)                                 Runs on          Modern equivalent used in CampusLink
+ onPreExecute()                                     UI thread        Code at the start of lifecycleScope.launch
+ doInBackground()                                   Worker           withContext(Dispatchers.IO) { ... }
+                                                    thread
+ publishProgress() and onProgressUpdate()           UI thread        withContext(Dispatchers.Main) { onProgress(...) }
+ onPostExecute()                                    UI thread        Code after the suspend function returns
+ cancel(true)                                       Any thread       Job.cancel() together with ensureActive()
+
+
+
+What we add to CampusLink
+   • TaskExporter: a suspend function that writes all tasks to a CSV file on a background dispatcher
+     and reports progress.
+   • Progress bar, Export and Cancel buttons in the Background Lab.
+
+Step 1: Dependencies
+app/build.gradle.kts (dependencies block)
+ implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+ implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+
+
+
+Step 2: The exporter
+TaskExporter.kt
+ package com.example.campuslink
+
+ import android.content.Context
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.withContext
+ import java.io.File
+
+ object TaskExporter {
+
+
+
+
+The Management University of Africa | School of Science and Technology                                            Page 37 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+      /** Wraps a value in quotes and doubles any quotes inside it (CSV rule). */
+      fun csvField(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+
+      /**
+       * Writes the tasks to a CSV file on the IO dispatcher.
+       * onProgress is called on the main thread with a value from 0 to 100.
+       */
+      suspend fun exportCsv(
+          context: Context,
+          tasks: List<Task>,
+          onProgress: (Int) -> Unit
+      ): File = withContext(Dispatchers.IO) {
+          val dir = context.getExternalFilesDir(null) ?: context.filesDir
+          val out = File(dir, "campuslink_tasks.csv")
+          out.bufferedWriter().use { writer ->
+              writer.appendLine("title,course,due,done")
+              tasks.forEachIndexed { index, t ->
+                  ensureActive()                           // stop here if cancelled
+                  val row = listOf(csvField(t.title), csvField(t.course), t.dueDate, t.done)
+                  writer.appendLine(row.joinToString(","))
+                  delay(600)                               // pretend this is slow work
+                  val percent = (index + 1) * 100 / tasks.size
+                  withContext(Dispatchers.Main) { onProgress(percent) }
+              }
+          }
+          out
+      }
+ }
+
+
+
+
+Step 3: Controls in the lab layout
+res/values/strings.xml (additions)
+ <string name="lab_export">Export tasks to CSV (coroutine)</string>
+ <string name="lab_cancel">Cancel export</string>
+
+
+
+res/layout/activity_lab.xml (replace the Week 7 comment with this)
+ <ProgressBar
+     android:id="@+id/progress"
+     style="?android:attr/progressBarStyleHorizontal"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_marginTop="16dp"
+     android:max="100" />
+
+ <Button
+     android:id="@+id/btnExport"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:text="@string/lab_export" />
+
+ <Button
+     android:id="@+id/btnCancel"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:text="@string/lab_cancel" />
+
+
+
+
+Step 4: Launch and cancel from LabActivity
+Replace LabActivity.kt. The parts that are new compared with Week 6 are the viewModel, the
+exportJob and the two new click listeners.
+LabActivity.kt (replace completely)
+ package com.example.campuslink
+
+ import android.content.Intent
+ import android.os.Bundle
+ import android.os.Handler
+ import android.os.Looper
+ import android.os.Process
+ import android.widget.Toast
+ import androidx.activity.viewModels
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 38 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.lifecycle.lifecycleScope
+ import com.example.campuslink.databinding.ActivityLabBinding
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.launch
+
+ class LabActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityLabBinding
+      private val mainHandler = Handler(Looper.getMainLooper())
+      private val vm: TaskViewModel by viewModels()
+      private var exportJob: Job? = null
+
+      private val ticker = object : Runnable {
+          var n = 0
+          override fun run() {
+              binding.tvTick.text = "Tick: ${n++}"
+              mainHandler.postDelayed(this, 500)
+          }
+      }
+
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          binding = ActivityLabBinding.inflate(layoutInflater)
+          setContentView(binding.root)
+          supportActionBar?.setDisplayHomeAsUpEnabled(true)
+
+           log("UI process pid=${Process.myPid()}, thread=${Thread.currentThread().name}")
+
+           binding.btnFreeze.setOnClickListener {
+               log("MAIN thread: start slow job (watch the ticker freeze)...")
+               val result = slowJob()
+               log("MAIN thread: finished, result=$result")
+           }
+
+           binding.btnThread.setOnClickListener {
+               log("Starting worker thread...")
+               Thread {
+                   val name = Thread.currentThread().name
+                   val result = slowJob()
+                   mainHandler.post { log("[$name] finished, result=$result") }
+               }.start()
+           }
+
+           binding.btnService.setOnClickListener {
+               startService(Intent(this, ProcessDemoService::class.java))
+               log("Service started. Check Logcat (tag CampusLink) for its pid.")
+           }
+
+           binding.btnExport.setOnClickListener { startExport() }
+           binding.btnCancel.setOnClickListener { exportJob?.cancel() }
+      }
+
+      private fun startExport() {
+          val tasks = vm.tasks.value.orEmpty()
+          if (tasks.isEmpty()) {
+              Toast.makeText(this, "No tasks to export", Toast.LENGTH_SHORT).show()
+              return
+          }
+          exportJob?.cancel()
+          binding.progress.progress = 0
+
+           exportJob = lifecycleScope.launch {          // starts on the main thread
+               log("Export started on thread ${Thread.currentThread().name}")
+               try {
+                   val file = TaskExporter.exportCsv(this@LabActivity, tasks) { percent ->
+                       binding.progress.progress = percent
+                   }
+                   log("Saved: ${file.absolutePath}")
+               } catch (e: CancellationException) {
+                   log("Export cancelled")
+                   throw e                               // always rethrow cancellation
+               }
+           }
+      }
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 39 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+       override fun onStart() {
+           super.onStart()
+           mainHandler.post(ticker)
+       }
+
+       override fun onStop() {
+           super.onStop()
+           mainHandler.removeCallbacks(ticker)
+       }
+
+       private fun slowJob(): Int {
+           Thread.sleep(4000)
+           return 42
+       }
+
+       private fun log(message: String) {
+           binding.tvLog.append(message + "\n")
+       }
+ }
+
+
+
+
+Legacy code you must be able to read
+Older tutorials and past papers use AsyncTask. This skeleton shows the same export written the old
+way. It compiles with deprecation warnings, but it must not be used in new code.
+Legacy AsyncTask skeleton (for reading only)
+ // LEGACY: deprecated in API 30.
+ class ExportTask : AsyncTask<Void, Int, String>() {
+
+       override fun onPreExecute() {
+           // UI thread: show the progress bar
+       }
+
+       override fun doInBackground(vararg params: Void?): String {
+           publishProgress(50)          // delivered to onProgressUpdate
+           return "done"                // delivered to onPostExecute
+       }
+
+       override fun onProgressUpdate(vararg values: Int?) {
+           // UI thread: update the progress bar
+       }
+
+       override fun onPostExecute(result: String?) {
+           // UI thread: show the result
+       }
+ }
+
+
+
+
+Test it
+     • Tap Export and watch the progress bar fill while the ticker keeps running. Note the thread
+       name printed in the log.
+     • Tap Export and then Cancel halfway. Confirm the log says the export was cancelled and the bar
+       stops.
+     • Start an export and rotate the phone. Explain what happened to the running job and why.
+     • Open the file with Android Studio (Device Explorer,
+       Android/data/com.example.campuslink/files) and inspect the CSV.
+
+Check your understanding
+     • Give three reasons AsyncTask was deprecated.
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 40 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+   • What does withContext(Dispatchers.IO) do, and why is it safe to call progress callbacks with
+     Dispatchers.Main afterwards?
+   • Why must a catch block for CancellationException rethrow it?
+
+Extension task
+Move the export into TaskViewModel using viewModelScope so that it survives rotation, and expose
+the progress as LiveData. Then compare your solution with a WorkManager OneTimeWorkRequest
+and decide which suits a nightly sync better.
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 41 of 77

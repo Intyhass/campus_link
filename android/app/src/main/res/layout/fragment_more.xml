@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+     <Button
+         android:id="@+id/btnTestReminder"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:text="@string/test_reminder" />
+
+    <!-- More buttons are added here in Weeks 6, 8 and 9 -->
+<Button
+    android:id="@+id/btnLab"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:text="@string/open_lab" />
+<Button
+    android:id="@+id/btnPortal"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:text="@string/open_portal" />
+<Button
+    android:id="@+id/btnAbout"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:text="@string/open_about" />
+</LinearLayout>

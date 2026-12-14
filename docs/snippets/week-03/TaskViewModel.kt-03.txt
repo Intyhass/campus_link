@@ -1,0 +1,32 @@
+package com.example.campuslink
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+
+class TaskViewModel(app: Application) : AndroidViewModel(app) {
+
+     private val repo = TaskRepository()
+     private val _tasks = MutableLiveData(repo.all().sortedForDisplay())
+     val tasks: LiveData<List<Task>> = _tasks
+
+     fun add(title: String, course: String, dueDate: Long) {
+         repo.add(Task(System.currentTimeMillis(), title, course, dueDate))
+         refresh()
+     }
+
+     fun toggle(id: Long) {
+         repo.toggle(id)
+         refresh()
+     }
+
+     fun delete(id: Long) {
+         repo.delete(id)
+         refresh()
+     }
+
+     private fun refresh() {
+         _tasks.value = repo.all().sortedForDisplay()
+     }
+}

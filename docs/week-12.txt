@@ -1,0 +1,331 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 12: Application Development in iOS
+  Session goal: build the working structure of an iOS app: a tab bar, navigation, a table view backed
+  by the shared store, delegates and notifications, and local notifications that play the role of the
+  Android reminders.
+
+Key concepts to cover in class
+   • Model-View-Controller in practice: CLTask and CLTaskStore are the model, view controllers
+     own views, and notifications keep them in step.
+   • Container controllers: UINavigationController (a stack of screens) and UITabBarController.
+   • UITableView: the data source and delegate protocols, cell reuse, swipe to delete.
+   • Delegation and target-action; observing NSNotificationCenter and removing observers.
+   • Local notifications with UserNotifications and the permission prompt. Comparison with Week
+     5 broadcast receivers and AlarmManager.
+   • Blocks and ARC: capturing self and using weak references to avoid retain cycles.
+ Android (Weeks 3 to 5)                                                  iOS (this week)
+ BottomNavigationView and Fragments                                      UITabBarController and UINavigationController
+ RecyclerView and Adapter                                                UITableView with data source methods
+ LiveData observe                                                        NSNotificationCenter observer
+ AlarmManager plus BroadcastReceiver plus Notification                   UNUserNotificationCenter with a time trigger
+ POST_NOTIFICATIONS permission                                           requestAuthorizationWithOptions
+
+
+
+What we add to CampusLink for iPhone
+   •   TasksViewController: a table of tasks with tick-to-complete and swipe-to-delete.
+   •   CLReminderScheduler: schedules a local notification for a task.
+   •   A tab bar with Tasks and Device tabs, built in code.
+   •   AppDelegate configured to show notifications while the app is open.
+
+Step 1: The reminder scheduler
+CLReminderScheduler.h
+ #import <Foundation/Foundation.h>
+ #import "CLTask.h"
+
+ @interface CLReminderScheduler : NSObject
+ + (void)requestPermission;
+ + (void)scheduleReminderForTask:(CLTask *)task afterSeconds:(NSTimeInterval)seconds;
+ @end
+
+
+
+CLReminderScheduler.m
+ #import "CLReminderScheduler.h"
+ #import <UserNotifications/UserNotifications.h>
+
+ @implementation CLReminderScheduler
+
+ + (void)requestPermission {
+     UNAuthorizationOptions options = UNAuthorizationOptionAlert | UNAuthorizationOptionSound;
+     [[UNUserNotificationCenter currentNotificationCenter]
+         requestAuthorizationWithOptions:options
+
+
+
+
+The Management University of Africa | School of Science and Technology                                          Page 62 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+            completionHandler:^(BOOL granted, NSError *error) {
+                NSLog(@"Notification permission granted: %d", granted);
+            }];
+ }
+
+ + (void)scheduleReminderForTask:(CLTask *)task afterSeconds:(NSTimeInterval)seconds {
+     UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+     content.title = @"CampusLink reminder";
+     content.body = task.title;
+     content.sound = [UNNotificationSound defaultSound];
+
+        UNTimeIntervalNotificationTrigger *trigger =
+            [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:MAX(seconds, 1)
+                                                                 repeats:NO];
+        UNNotificationRequest *request =
+            [UNNotificationRequest requestWithIdentifier:task.taskId
+                                                 content:content
+                                                 trigger:trigger];
+        [[UNUserNotificationCenter currentNotificationCenter]
+            addNotificationRequest:request withCompletionHandler:nil];
+ }
+
+ @end
+
+
+
+
+Step 2: AppDelegate
+Add the class extension and the two methods below. Keep the tour from Week 11 if you wish.
+AppDelegate.m (additions and changes)
+ #import <UserNotifications/UserNotifications.h>
+ #import "CLReminderScheduler.h"
+
+ @interface AppDelegate () <UNUserNotificationCenterDelegate>
+ @end
+
+ - (BOOL)application:(UIApplication *)application
+     didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+     UNUserNotificationCenter.currentNotificationCenter.delegate = self;
+     [CLReminderScheduler requestPermission];
+     return YES;
+ }
+
+ // Without this method iOS hides notifications while the app is in the foreground.
+ - (void)userNotificationCenter:(UNUserNotificationCenter *)center
+        willPresentNotification:(UNNotification *)notification
+          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))handler {
+     handler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound);
+ }
+
+
+
+
+Step 3: TasksViewController
+Create a Cocoa Touch Class named TasksViewController, subclass of UITableViewController.
+TasksViewController.h
+ #import <UIKit/UIKit.h>
+
+ @interface TasksViewController : UITableViewController
+ @end
+
+
+
+TasksViewController.m
+ #import "TasksViewController.h"
+ #import "CLTaskStore.h"
+ #import "CLReminderScheduler.h"
+ #import "NSDate+CLFormat.h"
+
+ static NSString * const kCellId = @"TaskCell";
+
+ @implementation TasksViewController
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 63 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ - (void)viewDidLoad {
+     [super viewDidLoad];
+     self.title = @"My Tasks";
+     self.navigationItem.rightBarButtonItem =
+         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+                                                       target:self
+                                                       action:@selector(addTapped)];
+     [[NSNotificationCenter defaultCenter] addObserver:self
+                                              selector:@selector(storeChanged:)
+                                                  name:CLTaskStoreDidChangeNotification
+                                                object:nil];
+ }
+
+ - (void)dealloc {
+     [[NSNotificationCenter defaultCenter] removeObserver:self];
+ }
+
+ - (void)storeChanged:(NSNotification *)note {
+     [self.tableView reloadData];
+ }
+
+ #pragma mark - Adding a task (replaced by a proper form in Week 13)
+
+ - (void)addTapped {
+     UIAlertController *alert =
+         [UIAlertController alertControllerWithTitle:@"New task"
+                                              message:nil
+                                       preferredStyle:UIAlertControllerStyleAlert];
+     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+         field.placeholder = @"Title";
+     }];
+     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+         field.placeholder = @"Course (for example BBIT 401)";
+     }];
+
+      __weak UIAlertController *weakAlert = alert;      // avoid a retain cycle
+      [alert addAction:[UIAlertAction actionWithTitle:@"Cancel"
+                                                style:UIAlertActionStyleCancel
+                                              handler:nil]];
+      [alert addAction:[UIAlertAction actionWithTitle:@"Add"
+                                                style:UIAlertActionStyleDefault
+                                              handler:^(UIAlertAction *action) {
+          NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+          NSString *title = [weakAlert.textFields[0].text stringByTrimmingCharactersInSet:blank];
+          NSString *course = [weakAlert.textFields[1].text stringByTrimmingCharactersInSet:blank];
+          if (title.length == 0) { return; }
+
+           NSDate *due = [[NSDate date] dateByAddingTimeInterval:24 * 60 * 60];
+           CLTask *task = [[CLTask alloc] initWithTitle:title
+                                                 course:(course.length ? course : @"General")
+                                                dueDate:due];
+           [CLTaskStore.shared addTask:task];
+           // Demo: remind after 10 seconds. A real app would use the due date.
+           [CLReminderScheduler scheduleReminderForTask:task afterSeconds:10];
+      }]];
+      [self presentViewController:alert animated:YES completion:nil];
+ }
+
+ #pragma mark - UITableViewDataSource
+
+ - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+     return CLTaskStore.shared.tasks.count;
+ }
+
+ - (UITableViewCell *)tableView:(UITableView *)tableView
+          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:kCellId];
+     if (!cell) {
+         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle
+                                       reuseIdentifier:kCellId];
+     }
+     CLTask *task = CLTaskStore.shared.tasks[indexPath.row];
+     cell.textLabel.text = task.title;
+     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ | Due %@",
+                                  task.course, [task.dueDate cl_shortString]];
+     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 64 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+        cell.accessoryType = task.isDone ? UITableViewCellAccessoryCheckmark
+                                         : UITableViewCellAccessoryNone;
+        return cell;
+ }
+
+ - (void)tableView:(UITableView *)tableView
+     commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
+      forRowAtIndexPath:(NSIndexPath *)indexPath {
+     if (editingStyle == UITableViewCellEditingStyleDelete) {
+         [CLTaskStore.shared removeTask:CLTaskStore.shared.tasks[indexPath.row]];
+     }
+ }
+
+ #pragma mark - UITableViewDelegate
+
+ - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+     [CLTaskStore.shared toggleTask:CLTaskStore.shared.tasks[indexPath.row]];
+     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+ }
+
+ @end
+
+
+
+
+Step 4: The tab bar in SceneDelegate
+Replace SceneDelegate.m from Week 10 (the lifecycle NSLog methods can stay).
+SceneDelegate.m (willConnect and a helper)
+ #import "SceneDelegate.h"
+ #import "TasksViewController.h"
+ #import "DeviceInfoViewController.h"
+
+ @implementation SceneDelegate
+
+ - (UINavigationController *)navWithRoot:(UIViewController *)root
+                                    title:(NSString *)title
+                                   symbol:(NSString *)symbol {
+     UINavigationController *nav =
+         [[UINavigationController alloc] initWithRootViewController:root];
+     nav.tabBarItem = [[UITabBarItem alloc] initWithTitle:title
+                                                     image:[UIImage systemImageNamed:symbol]
+                                             selectedImage:nil];
+     return nav;
+ }
+
+ - (void)scene:(UIScene *)scene
+     willConnectToSession:(UISceneSession *)session
+                  options:(UISceneConnectionOptions *)connectionOptions {
+     if (![scene isKindOfClass:[UIWindowScene class]]) { return; }
+
+        UITabBarController *tabs = [[UITabBarController alloc] init];
+        tabs.viewControllers = @[
+            [self navWithRoot:[[TasksViewController alloc]
+                                  initWithStyle:UITableViewStyleInsetGrouped]
+                        title:@"Tasks" symbol:@"checklist"],
+            [self navWithRoot:[[DeviceInfoViewController alloc] init]
+                        title:@"Device" symbol:@"iphone"]
+        ];
+
+        self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+        self.window.rootViewController = tabs;
+        [self.window makeKeyAndVisible];
+ }
+
+ // keep the four lifecycle methods with NSLog from Week 10 below this line
+
+ @end
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 65 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Test it
+   • Tap the plus button, add a task, then leave it in the foreground: after about ten seconds a
+     banner appears (allow notifications when asked). Then add another task and press Home to
+     see the notification on the lock screen.
+   • Tap a row to tick it and watch it move to the bottom. Swipe left to delete.
+   • Relaunch the app from Xcode and confirm that the tasks persist.
+   • Comment out the willPresentNotification method and repeat the foreground test. What
+     changes?
+
+Check your understanding
+   •   Explain the roles of the data source and the delegate of a table view.
+   •   Why is removeObserver called in dealloc, and what bug appears if you forget?
+   •   Why does the alert handler use weakAlert instead of alert?
+   •   Which Android classes correspond to CLReminderScheduler?
+
+Extension task
+Show a badge on the Tasks tab with the pending count using tabBarItem.badgeValue and update it
+from the notification handler.
+
+
+
+
+The Management University of Africa | School of Science and Technology                   Page 66 of 77

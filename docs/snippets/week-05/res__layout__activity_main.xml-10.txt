@@ -1,0 +1,10 @@
+<TextView
+    android:id="@+id/tvOffline"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#B00020"
+    android:gravity="center"
+    android:padding="6dp"
+    android:text="@string/offline_banner"
+    android:textColor="#FFFFFF"
+    android:visibility="gone" />

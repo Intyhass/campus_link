@@ -1,0 +1,3 @@
+binding.btnLab.setOnClickListener {
+    startActivity(Intent(requireContext(), LabActivity::class.java))
+}

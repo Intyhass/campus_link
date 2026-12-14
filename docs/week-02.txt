@@ -1,0 +1,298 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 2: Introduction to Android Programming
+  Session goal: understand how an Android app is structured, how an Activity moves through its
+  lifecycle, and how screens communicate using Intents.
+
+Key concepts to cover in class
+   • Project anatomy: manifest, Gradle files, java/kotlin sources, res folders (layout, values,
+     drawable, mipmap) and the generated R class.
+   • Activity lifecycle: onCreate, onStart, onResume, onPause, onStop, onDestroy, and what
+     triggers each.
+   • Intents: explicit (name the target class) and implicit (describe the action and let the system
+     choose).
+   • Passing data with Intent extras; the back stack and the Up button.
+   • Logcat and debugging basics; running on an emulator versus a device.
+
+What we add to CampusLink
+   • A Home screen with a name field and two buttons.
+   • DeviceInfoActivity, moved out of Week 1 and opened with an explicit Intent that carries the
+     student's name.
+   • An implicit Intent that opens the phone dialer for the ICT help desk.
+   • Lifecycle logging so you can watch the callbacks in Logcat.
+
+Step 1: Allow an action bar
+The default template theme hides the action bar. Open res/values/themes.xml (and values-
+night/themes.xml if it exists) and change the parent of the app theme from
+Theme.Material3.DayNight.NoActionBar to Theme.Material3.DayNight. This gives DeviceInfoActivity
+an Up arrow.
+
+Step 2: Strings
+res/values/strings.xml
+ <resources>
+     <string name="app_name">CampusLink</string>
+     <string name="welcome">Welcome to CampusLink</string>
+     <string name="enter_name">Your name</string>
+     <string name="device_info">Device &amp; Network Info</string>
+     <string name="call_help_desk">Call ICT Help Desk</string>
+     <string name="hello_guest">Hello, guest!</string>
+     <string name="hello_name">Hello, %1$s!</string>
+     <string name="no_dialer">No dialer app found on this device</string>
+ </resources>
+
+
+
+
+Step 3: Home layout
+Replace the Week 1 activity_main.xml. This layout moves into a Fragment next week.
+res/layout/activity_main.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true"
+     android:orientation="vertical"
+     android:padding="24dp">
+
+
+
+
+The Management University of Africa | School of Science and Technology                        Page 9 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+      <TextView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/welcome"
+          android:textSize="26sp"
+          android:textStyle="bold" />
+
+      <EditText
+          android:id="@+id/etName"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="24dp"
+          android:autofillHints="name"
+          android:hint="@string/enter_name"
+          android:inputType="textPersonName" />
+
+      <Button
+          android:id="@+id/btnDeviceInfo"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="16dp"
+          android:text="@string/device_info" />
+
+     <Button
+         android:id="@+id/btnCallHelpDesk"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_marginTop="8dp"
+         android:text="@string/call_help_desk" />
+ </LinearLayout>
+
+
+
+
+Step 4: MainActivity with lifecycle logging and Intents
+MainActivity.kt
+ package com.example.campuslink
+
+ import android.content.ActivityNotFoundException
+ import android.content.Intent
+ import android.net.Uri
+ import android.os.Bundle
+ import android.util.Log
+ import android.widget.Toast
+ import androidx.appcompat.app.AppCompatActivity
+ import com.example.campuslink.databinding.ActivityMainBinding
+
+ class MainActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityMainBinding
+
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          Log.d(TAG, "MainActivity.onCreate")
+          binding = ActivityMainBinding.inflate(layoutInflater)
+          setContentView(binding.root)
+
+           // Explicit Intent: we name the target Activity ourselves.
+           binding.btnDeviceInfo.setOnClickListener {
+               val name = binding.etName.text.toString().trim()
+               val intent = Intent(this, DeviceInfoActivity::class.java)
+               intent.putExtra(DeviceInfoActivity.EXTRA_NAME, name)
+               startActivity(intent)
+           }
+
+           // Implicit Intent: we describe the action, the system finds an app.
+           binding.btnCallHelpDesk.setOnClickListener {
+               val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:+254700000000"))
+               try {
+                   startActivity(dial)
+               } catch (e: ActivityNotFoundException) {
+                   Toast.makeText(this, R.string.no_dialer, Toast.LENGTH_SHORT).show()
+               }
+           }
+
+
+
+
+The Management University of Africa | School of Science and Technology                   Page 10 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+      }
+
+      override fun onStart() {
+          super.onStart()
+          Log.d(TAG, "MainActivity.onStart")
+      }
+
+      override fun onResume() {
+          super.onResume()
+          Log.d(TAG, "MainActivity.onResume")
+      }
+
+      override fun onPause() {
+          Log.d(TAG, "MainActivity.onPause")
+          super.onPause()
+      }
+
+      override fun onStop() {
+          Log.d(TAG, "MainActivity.onStop")
+          super.onStop()
+      }
+
+      override fun onDestroy() {
+          Log.d(TAG, "MainActivity.onDestroy")
+          super.onDestroy()
+      }
+
+      companion object {
+          private const val TAG = "CampusLink"
+      }
+ }
+
+
+
+
+Step 5: DeviceInfoActivity
+res/layout/activity_device_info.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:padding="16dp">
+
+           <TextView
+               android:id="@+id/tvGreeting"
+               android:layout_width="wrap_content"
+               android:layout_height="wrap_content"
+               android:textSize="22sp"
+               android:textStyle="bold" />
+
+         <TextView
+             android:id="@+id/tvInfo"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="12dp"
+             android:fontFamily="monospace"
+             android:textIsSelectable="true"
+             android:textSize="13sp" />
+     </LinearLayout>
+ </ScrollView>
+
+
+
+DeviceInfoActivity.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import androidx.appcompat.app.AppCompatActivity
+ import com.example.campuslink.databinding.ActivityDeviceInfoBinding
+
+
+
+
+The Management University of Africa | School of Science and Technology    Page 11 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ class DeviceInfoActivity : AppCompatActivity() {
+
+       private lateinit var binding: ActivityDeviceInfoBinding
+
+       override fun onCreate(savedInstanceState: Bundle?) {
+           super.onCreate(savedInstanceState)
+           binding = ActivityDeviceInfoBinding.inflate(layoutInflater)
+           setContentView(binding.root)
+           supportActionBar?.setDisplayHomeAsUpEnabled(true)
+
+           val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+           binding.tvGreeting.text =
+               if (name.isBlank()) getString(R.string.hello_guest)
+               else getString(R.string.hello_name, name)
+
+           binding.tvInfo.text = DeviceInfo.summary(this)
+       }
+
+       companion object {
+           const val EXTRA_NAME = "extra_name"
+       }
+ }
+
+
+
+
+Step 6: Register the new Activity
+Add this inside the application tag of AndroidManifest.xml, next to MainActivity. The
+parentActivityName attribute is what makes the Up arrow work.
+app/src/main/AndroidManifest.xml (new activity element)
+ <activity
+     android:name=".DeviceInfoActivity"
+     android:exported="false"
+     android:parentActivityName=".MainActivity" />
+
+
+
+
+Test it
+     • Open Logcat, filter by CampusLink, and record the callback sequence for each experiment:
+       start the app; press Home; return to the app; press Back; rotate the phone; open Device Info
+       and come back.
+     • Type a name, open Device Info, and confirm the greeting. Leave the name empty and confirm
+       the guest greeting.
+     • Tap Call ICT Help Desk and confirm that the dialer opens with the number filled in (the number
+       is a placeholder; replace it with the real help desk line).
+
+Check your understanding
+     • In which callback should you release resources that the user cannot see, and why is onPause
+       the wrong place for slow work?
+     • Why does rotating the phone clear the text in the name field, and what would you change so
+       the text survives?
+     • Give one advantage and one risk of an implicit Intent compared with an explicit Intent.
+
+Extension task
+Override onSaveInstanceState to keep the name across rotation. Then add a third button that shares
+the text Hello from CampusLink using Intent.ACTION_SEND and Intent.createChooser.
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 12 of 77

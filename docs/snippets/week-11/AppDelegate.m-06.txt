@@ -1,0 +1,24 @@
+#import "CLTaskStore.h"
+#import "NSDate+CLFormat.h"
+
+- (BOOL)application:(UIApplication *)application
+    didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    [self runObjectiveCTour];
+    return YES;
+}
+
+- (void)runObjectiveCTour {
+    CLTaskStore *store = CLTaskStore.shared;
+    NSLog(@"Tasks: %lu, pending: %lu",
+          (unsigned long)store.tasks.count, (unsigned long)store.pendingCount);
+
+       // A block used as a filter
+       NSArray<CLTask *> *soon = [store tasksMatching:^BOOL(CLTask *task) {
+           return !task.isDone && [task.dueDate cl_daysFromNow] <= 7;
+       }];
+       NSLog(@"Due within a week: %@", soon);
+
+       // Messaging nil is safe: prints (null) and does not crash
+       CLTask *missing = nil;
+       NSLog(@"Title of a nil task: %@", missing.title);
+}

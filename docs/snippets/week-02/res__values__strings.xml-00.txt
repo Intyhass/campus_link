@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">CampusLink</string>
+    <string name="welcome">Welcome to CampusLink</string>
+    <string name="enter_name">Your name</string>
+    <string name="device_info">Device &amp; Network Info</string>
+    <string name="call_help_desk">Call ICT Help Desk</string>
+    <string name="hello_guest">Hello, guest!</string>
+    <string name="hello_name">Hello, %1$s!</string>
+    <string name="no_dialer">No dialer app found on this device</string>
+</resources>

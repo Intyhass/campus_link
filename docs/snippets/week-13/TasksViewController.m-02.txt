@@ -1,0 +1,23 @@
+#import "AddTaskViewController.h"
+
+@interface TasksViewController () <AddTaskViewControllerDelegate>
+@end
+
+- (void)addTapped {
+    AddTaskViewController *form = [[AddTaskViewController alloc] init];
+    form.delegate = self;
+    UINavigationController *nav =
+        [[UINavigationController alloc] initWithRootViewController:form];
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)addTaskViewController:(AddTaskViewController *)controller
+                didCreateTask:(CLTask *)task
+                       remind:(BOOL)remind {
+    [CLTaskStore.shared addTask:task];
+    if (remind) {
+        // Twelve hours before the due date, but at least 10 seconds from now.
+        NSTimeInterval lead = [task.dueDate timeIntervalSinceNow] - 12 * 60 * 60;
+        [CLReminderScheduler scheduleReminderForTask:task afterSeconds:MAX(lead, 10)];
+    }
+}

@@ -1,0 +1,439 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 3: Android Application Frameworks
+  Session goal: understand the layers of the Android platform and the four application components,
+  then restructure CampusLink into a single-Activity app with Fragments, a ViewModel and
+  localised resources.
+
+Key concepts to cover in class
+   • The Android software stack: Linux kernel, hardware abstraction layer, Android Runtime (ART)
+     and native libraries, the Java/Kotlin API framework, and applications.
+   • Framework services an app talks to: Activity Manager, Package Manager, Resource Manager,
+     Notification Manager, Content Providers, View System.
+   • The four application components and how each is declared in the manifest.
+   • Resources and configuration: strings, plurals, dimensions, themes, and alternative resources
+     for language (values-sw) and orientation.
+   • Fragments and the Fragment manager; separating UI state from UI controllers with
+     ViewModel and LiveData.
+ Component                Purpose                                        CampusLink example
+ Activity                 One screen with a user interface               MainActivity, DeviceInfoActivity
+ Service                  Long-running work without a UI                 ProcessDemoService (Week 6)
+ Broadcast receiver       Responds to system or app-wide events          Reminders and battery events (Week 5)
+ Content provider         Shares structured data between apps            Discussed in class; extension task below
+
+
+
+What we add to CampusLink
+   •   MainActivity becomes a host with a bottom navigation bar and a fragment container.
+   •   The Week 2 Home screen moves into HomeFragment.
+   •   A Task data class, TaskRepository and TaskViewModel that the whole app shares.
+   •   English and Swahili resources, including a plurals resource.
+
+Step 1: Add dependencies
+app/build.gradle.kts (dependencies block)
+ dependencies {
+     implementation("androidx.fragment:fragment-ktx:1.8.5")
+     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.7")
+     // keep the lines the template already generated
+ }
+
+
+
+
+Step 2: The data layer
+Task.kt
+ package com.example.campuslink
+
+ data class Task(
+     val id: Long,
+     val title: String,
+     val course: String,
+     val dueDate: Long,                    // epoch milliseconds
+     val done: Boolean = false
+ )
+
+
+
+
+The Management University of Africa | School of Science and Technology                                       Page 13 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ /** Pending tasks first, then the earliest due date first. */
+ fun List<Task>.sortedForDisplay(): List<Task> =
+     sortedWith(compareBy<Task> { it.done }.thenBy { it.dueDate })
+
+
+
+TaskRepository.kt
+ package com.example.campuslink
+
+ class TaskRepository {
+
+      private val items = mutableListOf(
+          Task(1, "Submit BBIT 401 assignment", "BBIT 401", daysFromNow(7)),
+          Task(2, "Prepare for CAT 1", "BBIT 401", daysFromNow(3)),
+          Task(3, "Group presentation slides", "General", daysFromNow(10))
+      )
+
+      fun all(): List<Task> = items.toList()
+
+      fun add(task: Task) {
+          items.add(task)
+      }
+
+      fun toggle(id: Long) {
+          val i = items.indexOfFirst { it.id == id }
+          if (i >= 0) items[i] = items[i].copy(done = !items[i].done)
+      }
+
+      fun delete(id: Long) {
+          items.removeAll { it.id == id }
+      }
+
+      private fun daysFromNow(days: Int): Long =
+          System.currentTimeMillis() + days * 24L * 60 * 60 * 1000
+ }
+
+
+
+TaskViewModel.kt
+ package com.example.campuslink
+
+ import android.app.Application
+ import androidx.lifecycle.AndroidViewModel
+ import androidx.lifecycle.LiveData
+ import androidx.lifecycle.MutableLiveData
+
+ class TaskViewModel(app: Application) : AndroidViewModel(app) {
+
+      private val repo = TaskRepository()
+      private val _tasks = MutableLiveData(repo.all().sortedForDisplay())
+      val tasks: LiveData<List<Task>> = _tasks
+
+      fun add(title: String, course: String, dueDate: Long) {
+          repo.add(Task(System.currentTimeMillis(), title, course, dueDate))
+          refresh()
+      }
+
+      fun toggle(id: Long) {
+          repo.toggle(id)
+          refresh()
+      }
+
+      fun delete(id: Long) {
+          repo.delete(id)
+          refresh()
+      }
+
+      private fun refresh() {
+          _tasks.value = repo.all().sortedForDisplay()
+      }
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology         Page 14 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 3: Resources in English and Swahili
+Add to res/values/strings.xml:
+res/values/strings.xml (additions)
+ <string name="nav_home">Home</string>
+ <string name="nav_tasks">Tasks</string>
+ <string name="nav_news">News</string>
+ <string name="nav_more">More</string>
+
+ <plurals name="pending_tasks">
+     <item quantity="one">%d task pending</item>
+     <item quantity="other">%d tasks pending</item>
+ </plurals>
+
+
+
+Create a new Values Resource File named strings.xml with the qualifier Locale set to sw. Android
+Studio creates res/values-sw/strings.xml:
+res/values-sw/strings.xml
+ <resources>
+     <string name="app_name">CampusLink</string>
+     <string name="welcome">Karibu CampusLink</string>
+     <string name="enter_name">Jina lako</string>
+     <string name="device_info">Taarifa za Kifaa na Mtandao</string>
+     <string name="call_help_desk">Piga simu Msaada wa TEHAMA</string>
+     <string name="hello_guest">Habari, mgeni!</string>
+     <string name="hello_name">Habari, %1$s!</string>
+     <string name="nav_home">Nyumbani</string>
+     <string name="nav_tasks">Kazi</string>
+     <string name="nav_news">Matangazo</string>
+     <string name="nav_more">Zaidi</string>
+
+     <plurals name="pending_tasks">
+         <item quantity="one">Una kazi %d inayosubiri</item>
+         <item quantity="other">Una kazi %d zinazosubiri</item>
+     </plurals>
+ </resources>
+
+
+
+
+Step 4: The host Activity
+res/menu/bottom_nav.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <menu xmlns:android="http://schemas.android.com/apk/res/android">
+     <item
+         android:id="@+id/nav_home"
+         android:icon="@android:drawable/ic_menu_myplaces"
+         android:title="@string/nav_home" />
+     <item
+         android:id="@+id/nav_tasks"
+         android:icon="@android:drawable/ic_menu_agenda"
+         android:title="@string/nav_tasks" />
+     <item
+         android:id="@+id/nav_news"
+         android:icon="@android:drawable/ic_menu_info_details"
+         android:title="@string/nav_news" />
+     <item
+         android:id="@+id/nav_more"
+         android:icon="@android:drawable/ic_menu_more"
+         android:title="@string/nav_more" />
+ </menu>
+
+
+
+The icons above are built into Android so that no downloads are needed. Replace them later with
+Material icons using Vector Asset Studio.
+res/layout/activity_main.xml (replace completely)
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true"
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 15 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+      android:orientation="vertical">
+
+      <androidx.fragment.app.FragmentContainerView
+          android:id="@+id/fragmentContainer"
+          android:layout_width="match_parent"
+          android:layout_height="0dp"
+          android:layout_weight="1" />
+
+     <com.google.android.material.bottomnavigation.BottomNavigationView
+         android:id="@+id/bottomNav"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         app:menu="@menu/bottom_nav" />
+ </LinearLayout>
+
+
+
+MainActivity.kt (replace completely)
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.fragment.app.Fragment
+ import com.example.campuslink.databinding.ActivityMainBinding
+
+ class MainActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityMainBinding
+
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          binding = ActivityMainBinding.inflate(layoutInflater)
+          setContentView(binding.root)
+
+           binding.bottomNav.setOnItemSelectedListener { item ->
+               val fragment: Fragment = when (item.itemId) {
+                    R.id.nav_home -> HomeFragment()
+                    R.id.nav_tasks -> PlaceholderFragment.newInstance("Tasks (Week 4)")
+                    R.id.nav_news -> PlaceholderFragment.newInstance("News (Week 8)")
+                    else -> PlaceholderFragment.newInstance("More")
+               }
+               supportFragmentManager.beginTransaction()
+                    .replace(R.id.fragmentContainer, fragment)
+                    .commit()
+               true
+           }
+           if (savedInstanceState == null) {
+               binding.bottomNav.selectedItemId = R.id.nav_home
+           }
+      }
+ }
+
+
+
+
+Step 5: Fragments
+PlaceholderFragment.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import android.view.Gravity
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.TextView
+ import androidx.core.os.bundleOf
+ import androidx.fragment.app.Fragment
+
+ class PlaceholderFragment : Fragment() {
+
+      override fun onCreateView(
+          inflater: LayoutInflater,
+          container: ViewGroup?,
+          savedInstanceState: Bundle?
+      ): View {
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 16 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+           return TextView(requireContext()).apply {
+               text = arguments?.getString(ARG_TITLE).orEmpty()
+               gravity = Gravity.CENTER
+               textSize = 20f
+           }
+      }
+
+      companion object {
+          private const val ARG_TITLE = "title"
+
+           fun newInstance(title: String) = PlaceholderFragment().apply {
+               arguments = bundleOf(ARG_TITLE to title)
+           }
+      }
+ }
+
+
+
+Rename the Week 2 layout to fragment_home.xml (right-click, Refactor, Rename) and add a
+summary line at the top of the LinearLayout. The rest of the file stays as it was.
+res/layout/fragment_home.xml (add as the first child of the LinearLayout)
+ <TextView
+     android:id="@+id/tvSummary"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_marginBottom="16dp"
+     android:textSize="16sp" />
+
+
+
+Also remove android:fitsSystemWindows from this file, because the host layout now handles it.
+HomeFragment.kt
+ package com.example.campuslink
+
+ import android.content.ActivityNotFoundException
+ import android.content.Intent
+ import android.net.Uri
+ import android.os.Bundle
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.Toast
+ import androidx.fragment.app.Fragment
+ import androidx.fragment.app.activityViewModels
+ import com.example.campuslink.databinding.FragmentHomeBinding
+
+ class HomeFragment : Fragment() {
+
+      private var _binding: FragmentHomeBinding? = null
+      private val binding get() = _binding!!
+      private val vm: TaskViewModel by activityViewModels()
+
+      override fun onCreateView(
+          inflater: LayoutInflater,
+          container: ViewGroup?,
+          savedInstanceState: Bundle?
+      ): View {
+          _binding = FragmentHomeBinding.inflate(inflater, container, false)
+          return binding.root
+      }
+
+      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+          vm.tasks.observe(viewLifecycleOwner) { list ->
+              val pending = list.count { !it.done }
+              binding.tvSummary.text =
+                  resources.getQuantityString(R.plurals.pending_tasks, pending, pending)
+          }
+
+           binding.btnDeviceInfo.setOnClickListener {
+               val name = binding.etName.text.toString().trim()
+               val intent = Intent(requireContext(), DeviceInfoActivity::class.java)
+               intent.putExtra(DeviceInfoActivity.EXTRA_NAME, name)
+               startActivity(intent)
+           }
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 17 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+           binding.btnCallHelpDesk.setOnClickListener {
+               val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:+254700000000"))
+               try {
+                   startActivity(dial)
+               } catch (e: ActivityNotFoundException) {
+                   Toast.makeText(requireContext(), R.string.no_dialer, Toast.LENGTH_SHORT).show()
+               }
+           }
+       }
+
+       override fun onDestroyView() {
+           super.onDestroyView()
+           _binding = null
+       }
+ }
+
+
+
+
+Test it
+     • Run the app and switch between the four tabs. Rotate the phone and confirm that the
+       selected tab and the summary line survive.
+     • Change the phone language to Kiswahili (or use Settings, Apps, CampusLink, Language) and
+       confirm that the Home screen and the tab labels change.
+     • Open AndroidManifest.xml and identify every component declared so far. Which ones are
+       exported and why?
+
+Check your understanding
+     • Draw the Android stack and place the Activity Manager, ART and the Linux kernel on it.
+     • Why is TaskViewModel shared with activityViewModels() rather than created inside each
+       Fragment?
+     • What does the _binding = null line in onDestroyView protect against?
+
+Extension task
+Use ContentResolver to read the first ten contacts (requires READ_CONTACTS and a runtime
+permission request) and list their names. Explain which component the contacts data lives behind.
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 18 of 77

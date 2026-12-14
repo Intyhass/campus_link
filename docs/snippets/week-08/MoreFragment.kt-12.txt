@@ -1,0 +1,3 @@
+binding.btnPortal.setOnClickListener {
+    startActivity(Intent(requireContext(), PortalActivity::class.java))
+}

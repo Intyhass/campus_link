@@ -1,0 +1,407 @@
+SCHOOL OF SCIENCE AND TECHNOLOGY
+
+                                        BBIT 401
+                          Mobile Application Development
+
+
+                                   Course Project Guide
+               CampusLink: one app, built week by week, on Android and iOS
+
+
+
+Course code                 BBIT 401
+Course title                Mobile Application Development
+Year                        2026
+Semester / trimester        September to December
+Contact hours               42 hours (14 weekly sessions)
+Lecturer                    Jefferson Maingi
+CONSULTATION                Fridays 3.00pm - 5.00pm
+HOURS:
+Contacts:                   +254720730750 and Email: jmaingi@mua.ac.ke
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+1. Project Overview: CampusLink
+CampusLink is a student companion app that you will build week by week, from a blank project in
+Week 1 to a signed, publishable Android app in Week 9, and then rebuild the core of it for iPhone in
+Weeks 10 to 13. Every session adds one working feature that exercises the topic taught that week,
+so the code you write is the evidence that you understand the theory.
+
+Why this app?
+Every topic in the BBIT 401 outline is needed by a real app. A campus companion is something every
+student recognises: it needs to know about the phone and network it runs on, show lists and forms,
+remind you before deadlines, stay responsive while working in the background, fetch news from the
+internet, and eventually reach users through an app store.
+
+What CampusLink does
+ Feature                What it does                                        Outline topics it exercises
+ Device and             Shows hardware capabilities and the current         Mobile phones and network technologies
+ Network Info           connection type
+ Home and               Welcome screen, quick actions, bottom               Introduction to Android; Application
+ navigation             navigation                                          frameworks
+ My Tasks               Assignments, CATs and deadlines in a list;          Simple user interface; Processes and threads
+                        add, tick off, delete
+ Reminders              Notification fires before a deadline; app           Broadcast receivers
+                        reacts to battery, charger and airplane mode
+ Background Lab         Compares the UI thread, worker threads,             Processes and threads; Asynchronous tasks
+                        coroutines and a separate process
+ Announcements          Loads news over HTTPS, caches it for offline        Internet resources
+                        use, opens a web portal
+ Free and               Free task limit, About screen, signed release       App publishing and business models
+ Premium                build
+ CampusLink for         The same task manager rebuilt in Objective-C        iOS platform; Objective-C; iOS development;
+ iPhone                                                                     iOS user interface
+
+
+
+Programme at a glance
+ Week       Topic (from the course outline)                   What we add to CampusLink                       Platform
+ 1          Mobile phones and network technologies            New project; Device and Network Info screen     Android
+ 2          Introduction to Android programming               Home screen, Activity lifecycle, explicit and   Android
+                                                              implicit Intents
+ 3          Android application frameworks                    Fragments, bottom navigation, ViewModel         Android
+                                                              and LiveData, resources, Swahili localisation
+ 4          Building a simple user interface                  Tasks screen with RecyclerView, form dialog     Android
+                                                              and validation
+ 5          Broadcast receivers                               System-event receiver, offline banner, alarm-   Android
+                                                              triggered reminder notification
+
+
+
+
+The Management University of Africa | School of Science and Technology                                             Page 2 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ Week       Topic (from the course outline)                   What we add to CampusLink                          Platform
+ 6          Processes and threads                             Background Lab, separate-process service,          Android
+                                                              tasks saved to disk off the UI thread
+ 7          Asynchronous tasks                                Coroutine-based CSV export with progress           Android
+                                                              and cancel; AsyncTask compared
+ 8          Internet resources                                Announcements feed over HTTPS, JSON                Android
+                                                              parsing, offline cache, WebView
+ 9          App publishing and business models                Free task limit, About screen, signed release      Android
+                                                              bundle, store checklist
+ 10         Introduction to the iOS platform                  Xcode project, app lifecycle, Device Info          iOS
+                                                              screen
+ 11         Objective-C                                       Model layer: CLTask, CLTaskStore, protocols,       iOS
+                                                              categories, blocks
+ 12         Application development in iOS                    MVC, tab bar, navigation, table view, local        iOS
+                                                              notifications
+ 13         Building a simple user interface in iOS           Auto Layout form, UIStackView, date picker,        iOS
+                                                              announcements feed
+ 14         Integration, testing and cross-platform           Unit tests, Android versus iOS evaluation, final   Both
+            evaluation                                        demonstration
+
+
+
+Learning outcome coverage
+ Expected learning outcome                                        Where it is achieved
+ i. Explain mobile devices, including their capabilities          Weeks 1, 2, 10
+ and limitations
+ ii. Use current mobile platforms and their architectures         Weeks 3, 5, 6, 10, 12
+ iii. Develop mobile applications on a popular mobile             Weeks 2 to 9 (Android)
+ platform
+ iv. Evaluate development with another mobile platform            Weeks 10 to 14 (iOS, with the Android comparison in
+                                                                  Week 14)
+
+
+
+How to use this guide
+     • Each week follows the same pattern: key concepts, what we add, step-by-step code, test it,
+       check your understanding, extension task.
+     • Type the code yourself rather than pasting it. When something does not compile, reading the
+       error is part of the learning.
+     • Commit to Git at the end of every session and tag it (for example git tag week-03). If a later
+       week breaks your project you can always return to a working state.
+     • Keep a short build journal: what you built, what broke, how you fixed it. It becomes the raw
+       material for the term paper.
+     • Code shown as a complete file replaces the whole file. Code shown as an addition goes into
+       the file you already have.
+     • Version numbers in Gradle dependencies are examples. Accept the newer stable versions that
+       Android Studio suggests.
+
+
+
+The Management University of Africa | School of Science and Technology                                            Page 3 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Tools and setup
+   • Android Studio (latest stable release), with an emulator image (for example a Pixel device on a
+     recent API level) or a physical phone with USB debugging switched on.
+   • For Weeks 10 to 14: a Mac with the latest stable Xcode (free from the Mac App Store) and the
+     iOS Simulator. Arrange lab access early if you do not own a Mac.
+   • Git, and a GitHub or GitLab account to store your work.
+   • Internet access for Gradle downloads and for Week 8.
+
+Technology choices
+ Area                   Choice                                    Reason
+ Android                Kotlin                                    Google's recommended language for Android. The
+ language                                                         concepts are identical in Java.
+ Android UI             XML layouts with ViewBinding              Maps directly to outline topics (views, layouts,
+                                                                  resources). Jetpack Compose is a good later extension.
+ Asynchronous           Threads and Handler, then                 AsyncTask has been deprecated since Android 11 (API
+ work                   coroutines                                30). We study its model and use its modern
+                                                                  replacements.
+ Persistence            JSON file in app storage                  No extra libraries, and it shows disk work happening off
+                                                                  the UI thread. Room is a natural extension.
+ Networking             HttpURLConnection and                     Built into the platforms, so you see what libraries such
+                        NSURLSession                              as Retrofit are wrapping.
+ iOS language           Objective-C                               Required by the course outline. It remains fully
+                                                                  supported and teaches the runtime, memory
+                                                                  management and delegate patterns that Swift builds
+                                                                  on.
+ iOS UI                 Programmatic UIKit with Auto              Code you can read and paste into a document, with no
+                        Layout                                    storyboard wiring to describe.
+ Package layout         One package for all Android classes       Keeps imports short. In a larger project you would
+                                                                  group classes into data, ui and net packages.
+
+
+
+Assessment suggestion
+   • CAT 1 after Week 5 and CAT 2 after Week 9 (adjust to the school calendar): short questions
+     that ask students to trace code, explain lifecycle callbacks and choose the right component.
+   • Term paper or assignment: Evaluating Android and iOS development, based on the
+     CampusLink build journal (Week 14 supplies the comparison framework). This addresses
+     learning outcome iv.
+   • Final examination: questions on architecture, components, threading, networking, publishing
+     and iOS concepts, using snippets from this guide as scenarios.
+
+
+
+
+The Management University of Africa | School of Science and Technology                                            Page 4 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 1: Mobile Phones and Network Technologies
+  Session goal: understand what a mobile device can and cannot do, how it connects to networks,
+  and start CampusLink by reading real device and network information from your own phone.
+
+Key concepts to cover in class
+   • Mobile network generations: 2G (GSM, GPRS, EDGE), 3G (UMTS, HSPA), 4G (LTE) and 5G (NR),
+     with typical speeds, latency and uses.
+   • Short-range links: Wi-Fi, Bluetooth and NFC, and the role of SMS and USSD in services such as
+     M-Pesa.
+   • Device capabilities: touch screen, camera, GPS, accelerometer, gyroscope, biometric sensors.
+   • Device limitations: small screen, limited battery, limited memory and storage, unreliable
+     connectivity, metered data costs.
+   • Mobile platforms and architectures: Android (Linux-based, open source) and iOS (Unix-based,
+     closed).
+   • Native, web and hybrid apps and the trade-offs between them.
+
+What we add to CampusLink
+   • A new Android project called CampusLink.
+   • A DeviceInfo helper that reads model, OS version, CPU, memory, display, hardware features
+     and network type.
+   • A first screen that displays the information.
+
+Step 1: Create the project
+   • In Android Studio choose New Project, then Empty Views Activity.
+   • Name: CampusLink. Package name: com.example.campuslink. Language: Kotlin. Minimum
+     SDK: API 24. Build configuration language: Kotlin DSL.
+   • Wait for the Gradle sync to finish, then run the app on an emulator or your phone to confirm
+     that the default screen appears.
+
+Step 2: Enable ViewBinding and declare the network permission
+ViewBinding generates a class for each layout so that you can reach views without findViewById.
+app/build.gradle.kts (inside the android block)
+ android {
+     // ... keep the existing settings ...
+     buildFeatures {
+         viewBinding = true
+     }
+ }
+
+
+
+app/src/main/AndroidManifest.xml (add above the application tag)
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+
+
+Click Sync Now when Android Studio asks.
+
+Step 3: DeviceInfo.kt
+Create a new Kotlin file named DeviceInfo.kt in the same package as MainActivity.
+
+
+The Management University of Africa | School of Science and Technology                    Page 5 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+DeviceInfo.kt
+ package com.example.campuslink
+
+ import android.content.Context
+ import android.content.pm.PackageManager
+ import android.net.ConnectivityManager
+ import android.net.NetworkCapabilities
+ import android.os.Build
+
+ object DeviceInfo {
+
+     fun summary(context: Context): String {
+         val dm = context.resources.displayMetrics
+         val pm = context.packageManager
+         val rt = Runtime.getRuntime()
+         return buildString {
+             appendLine("=== DEVICE ===")
+             appendLine("Manufacturer : ${Build.MANUFACTURER}")
+             appendLine("Model         : ${Build.MODEL}")
+             appendLine("Android       : ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+             appendLine("CPU ABIs      : ${Build.SUPPORTED_ABIS.joinToString()}")
+             appendLine("CPU cores     : ${rt.availableProcessors()}")
+             appendLine("App heap max : ${rt.maxMemory() / (1024 * 1024)} MB")
+             appendLine()
+             appendLine("=== DISPLAY ===")
+             appendLine("Resolution    : ${dm.widthPixels} x ${dm.heightPixels} px")
+             appendLine("Density       : ${dm.densityDpi} dpi (scale ${dm.density})")
+             appendLine()
+             appendLine("=== HARDWARE FEATURES ===")
+             appendLine("Camera        : ${pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)}")
+             appendLine("GPS           :
+ ${pm.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)}")
+             appendLine("NFC           : ${pm.hasSystemFeature(PackageManager.FEATURE_NFC)}")
+             appendLine("Bluetooth     : ${pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)}")
+             appendLine("Telephony     : ${pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)}")
+             appendLine("Gyro    : ${pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE)}")
+             appendLine()
+             appendLine("=== NETWORK ===")
+             append(networkSummary(context))
+         }
+     }
+
+      fun networkSummary(context: Context): String {
+          val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+          val network = cm.activeNetwork ?: return "Not connected"
+          val caps = cm.getNetworkCapabilities(network) ?: return "Not connected"
+
+           val type = when {
+               caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+               caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular (2G/3G/4G/5G)"
+               caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+               caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "Bluetooth"
+               else -> "Other"
+           }
+           val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+           val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+           val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+
+           return "Type     : $type\n" +
+               "Internet : $hasInternet   Validated: $validated   Metered: $metered\n" +
+               "Downlink : ${caps.linkDownstreamBandwidthKbps} kbps (estimate)\n" +
+               "Uplink   : ${caps.linkUpstreamBandwidthKbps} kbps (estimate)"
+      }
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 6 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 4: Layout and MainActivity
+Replace activity_main.xml and MainActivity.kt completely.
+res/layout/activity_main.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true">
+
+       <LinearLayout
+           android:layout_width="match_parent"
+           android:layout_height="wrap_content"
+           android:orientation="vertical"
+           android:padding="16dp">
+
+           <TextView
+               android:layout_width="wrap_content"
+               android:layout_height="wrap_content"
+               android:text="@string/app_name"
+               android:textSize="24sp"
+               android:textStyle="bold" />
+
+         <TextView
+             android:id="@+id/tvInfo"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="12dp"
+             android:fontFamily="monospace"
+             android:textIsSelectable="true"
+             android:textSize="13sp" />
+     </LinearLayout>
+ </ScrollView>
+
+
+
+MainActivity.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import androidx.appcompat.app.AppCompatActivity
+ import com.example.campuslink.databinding.ActivityMainBinding
+
+ class MainActivity : AppCompatActivity() {
+
+       private lateinit var binding: ActivityMainBinding
+
+       override fun onCreate(savedInstanceState: Bundle?) {
+           super.onCreate(savedInstanceState)
+           binding = ActivityMainBinding.inflate(layoutInflater)
+           setContentView(binding.root)
+
+           binding.tvInfo.text = DeviceInfo.summary(this)
+       }
+ }
+
+
+
+
+Test it
+     • Run the app on the emulator and note the values. Then run it on a physical phone and
+       compare the two.
+     • Switch between Wi-Fi and mobile data, then turn on airplane mode, and reopen the app each
+       time. Record how the Type line changes.
+     • Discuss: which of the listed hardware features would your app need to check for before using
+       it?
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 7 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Check your understanding
+   • Name two capabilities and two limitations of a mobile device compared with a desktop
+     computer, and give one design consequence of each limitation.
+   • Why does the app declare ACCESS_NETWORK_STATE but the code never asks the user to
+     approve it at runtime?
+   • Explain the difference between a native, a web and a hybrid mobile app.
+
+Extension task
+Add a line that shows the battery percentage using the BatteryManager service, and a line showing
+whether the phone is currently on a metered connection. Which of these two values could change
+while the screen is open?
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 8 of 77

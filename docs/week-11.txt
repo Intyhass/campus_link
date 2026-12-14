@@ -1,0 +1,408 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 11: Objective-C
+  Session goal: learn enough Objective-C to write a clean model layer. You will create the CLTask
+  model, a shared store with persistence, a category and a protocol, and use blocks.
+
+Key concepts to cover in class
+   • Objective-C is C with message passing: square brackets, selectors, nil messaging (sending a
+     message to nil is safe).
+   • Header (.h) and implementation (.m) files; @interface, @implementation, class extensions for
+     private members.
+   • Properties and their attributes: strong, weak, copy, assign, nonatomic, readonly, getter=.
+   • Automatic Reference Counting (ARC), strong reference cycles and weak references.
+   • Foundation types: NSString, NSNumber, NSArray, NSMutableArray, NSDictionary, NSDate,
+     NSData, and lightweight generics.
+   • Protocols and delegates; categories; blocks (closures); nullability annotations.
+   • Grand Central Dispatch (GCD) queues, the iOS counterpart of Week 6 executors.
+ Objective-C                                                             Kotlin equivalent
+ [task title] or task.title                                              task.title
+ @property (copy) NSString *title                                        var title: String
+ @protocol                                                               interface
+ Category (NSDate+CLFormat)                                              Extension function
+ Block ^(CLTask *t) { ... }                                              Lambda { t -> ... }
+ dispatch_async(queue, ^{ ... })                                         executor.execute { ... }
+ NSNotificationCenter                                                    LiveData or a broadcast
+
+
+
+What we add to CampusLink for iPhone
+   • CLTask: the task model with dictionary conversion for JSON.
+   • NSDate+CLFormat: a category with date helpers.
+   • CLTaskStore: a singleton that stores tasks, saves them to a JSON file on a background queue,
+     filters with a block, and posts a notification when data changes.
+   • A small tour in AppDelegate that prints results to the console.
+
+Step 1: CLTask
+Create the classes with File, New, File, Cocoa Touch Class (subclass NSObject).
+CLTask.h
+ #import <Foundation/Foundation.h>
+
+ NS_ASSUME_NONNULL_BEGIN
+
+ @interface CLTask : NSObject
+
+ @property (nonatomic, copy, readonly) NSString *taskId;
+ @property (nonatomic, copy) NSString *title;
+ @property (nonatomic, copy) NSString *course;
+ @property (nonatomic, strong) NSDate *dueDate;
+
+
+
+
+The Management University of Africa | School of Science and Technology                              Page 56 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ @property (nonatomic, assign, getter=isDone) BOOL done;
+
+ - (instancetype)initWithTitle:(NSString *)title
+                        course:(NSString *)course
+                       dueDate:(NSDate *)dueDate NS_DESIGNATED_INITIALIZER;
+ - (instancetype)init NS_UNAVAILABLE;
+
+ - (NSDictionary<NSString *, id> *)toDictionary;
+ + (nullable instancetype)taskFromDictionary:(NSDictionary<NSString *, id> *)dict;
+
+ @end
+
+ NS_ASSUME_NONNULL_END
+
+
+
+CLTask.m
+ #import "CLTask.h"
+
+ @interface CLTask ()
+ @property (nonatomic, copy, readwrite) NSString *taskId;                // private setter
+ @end
+
+ @implementation CLTask
+
+ - (instancetype)initWithTitle:(NSString *)title
+                        course:(NSString *)course
+                       dueDate:(NSDate *)dueDate {
+     self = [super init];
+     if (self) {
+         _taskId = [[NSUUID UUID] UUIDString];
+         _title = [title copy];
+         _course = [course copy];
+         _dueDate = dueDate;
+         _done = NO;
+     }
+     return self;
+ }
+
+ - (NSDictionary<NSString *, id> *)toDictionary {
+     return @{
+         @"id": self.taskId,
+         @"title": self.title,
+         @"course": self.course,
+         @"due": @(self.dueDate.timeIntervalSince1970),
+         @"done": @(self.isDone)
+     };
+ }
+
+ + (nullable instancetype)taskFromDictionary:(NSDictionary<NSString *, id> *)dict {
+     NSString *title = dict[@"title"];
+     NSString *course = dict[@"course"];
+     NSNumber *due = dict[@"due"];
+     if (![title isKindOfClass:[NSString class]] ||
+         ![due isKindOfClass:[NSNumber class]]) {
+         return nil;                                   // reject malformed data
+     }
+     NSDate *date = [NSDate dateWithTimeIntervalSince1970:due.doubleValue];
+     NSString *safeCourse = [course isKindOfClass:[NSString class]] ? course : @"General";
+
+        CLTask *task = [[CLTask alloc] initWithTitle:title course:safeCourse dueDate:date];
+        NSString *savedId = dict[@"id"];
+        if ([savedId isKindOfClass:[NSString class]]) { task.taskId = savedId; }
+        task.done = [dict[@"done"] boolValue];
+        return task;
+ }
+
+ - (NSString *)description {
+     return [NSString stringWithFormat:@"<CLTask '%@' (%@) done=%@>",
+             self.title, self.course, self.isDone ? @"YES" : @"NO"];
+ }
+
+ @end
+
+
+
+
+The Management University of Africa | School of Science and Technology                        Page 57 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 2: A category on NSDate
+NSDate+CLFormat.h
+ #import <Foundation/Foundation.h>
+
+ NS_ASSUME_NONNULL_BEGIN
+
+ @interface NSDate (CLFormat)
+ - (NSString *)cl_shortString;                   // for example "Mon, 5 Oct"
+ - (BOOL)cl_isPast;
+ - (NSInteger)cl_daysFromNow;
+ @end
+
+ NS_ASSUME_NONNULL_END
+
+
+
+NSDate+CLFormat.m
+ #import "NSDate+CLFormat.h"
+
+ @implementation NSDate (CLFormat)
+
+ - (NSString *)cl_shortString {
+     static NSDateFormatter *formatter = nil;
+     static dispatch_once_t once;
+     dispatch_once(&once, ^{
+         formatter = [[NSDateFormatter alloc] init];
+         formatter.dateFormat = @"EEE, d MMM";
+     });
+     return [formatter stringFromDate:self];
+ }
+
+ - (BOOL)cl_isPast {
+     return [self compare:[NSDate date]] == NSOrderedAscending;
+ }
+
+ - (NSInteger)cl_daysFromNow {
+     NSCalendar *calendar = [NSCalendar currentCalendar];
+     NSDate *from = [calendar startOfDayForDate:[NSDate date]];
+     NSDate *to = [calendar startOfDayForDate:self];
+     return [calendar components:NSCalendarUnitDay fromDate:from toDate:to options:0].day;
+ }
+
+ @end
+
+
+
+
+Step 3: CLTaskStore
+CLTaskStore.h
+ #import <Foundation/Foundation.h>
+ #import "CLTask.h"
+
+ NS_ASSUME_NONNULL_BEGIN
+
+ extern NSNotificationName const CLTaskStoreDidChangeNotification;
+
+ @interface CLTaskStore : NSObject
+
+ @property (class, nonatomic, readonly) CLTaskStore *shared;
+ @property (nonatomic, readonly) NSArray<CLTask *> *tasks;   // pending first, by due date
+
+ - (void)addTask:(CLTask *)task;
+ - (void)toggleTask:(CLTask *)task;
+ - (void)removeTask:(CLTask *)task;
+ - (NSArray<CLTask *> *)tasksMatching:(BOOL (^)(CLTask *task))predicate;
+ - (NSUInteger)pendingCount;
+
+ @end
+
+ NS_ASSUME_NONNULL_END
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 58 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+CLTaskStore.m
+ #import "CLTaskStore.h"
+
+ NSNotificationName const CLTaskStoreDidChangeNotification =
+     @"CLTaskStoreDidChangeNotification";
+
+ @interface CLTaskStore ()
+ @property (nonatomic, strong) NSMutableArray<CLTask *> *items;
+ @property (nonatomic, strong) dispatch_queue_t ioQueue;
+ @end
+
+ @implementation CLTaskStore
+
+ + (CLTaskStore *)shared {
+     static CLTaskStore *instance = nil;
+     static dispatch_once_t once;
+     dispatch_once(&once, ^{ instance = [[CLTaskStore alloc] init]; });
+     return instance;
+ }
+
+ - (instancetype)init {
+     self = [super init];
+     if (self) {
+         _items = [NSMutableArray array];
+         _ioQueue = dispatch_queue_create("com.example.campuslink.io", DISPATCH_QUEUE_SERIAL);
+         [self load];
+     }
+     return self;
+ }
+
+ #pragma mark - Public API
+
+ - (NSArray<CLTask *> *)tasks {
+     return [self.items sortedArrayUsingComparator:^NSComparisonResult(CLTask *a, CLTask *b) {
+         if (a.isDone != b.isDone) {
+             return a.isDone ? NSOrderedDescending : NSOrderedAscending;
+         }
+         return [a.dueDate compare:b.dueDate];
+     }];
+ }
+
+ - (void)addTask:(CLTask *)task    { [self.items addObject:task];    [self changed]; }
+ - (void)removeTask:(CLTask *)task { [self.items removeObject:task]; [self changed]; }
+
+ - (void)toggleTask:(CLTask *)task {
+     task.done = !task.isDone;
+     [self changed];
+ }
+
+ - (NSArray<CLTask *> *)tasksMatching:(BOOL (^)(CLTask *task))predicate {
+     NSMutableArray<CLTask *> *result = [NSMutableArray array];
+     for (CLTask *task in self.tasks) {
+         if (predicate(task)) { [result addObject:task]; }
+     }
+     return result;
+ }
+
+ - (NSUInteger)pendingCount {
+     return [self tasksMatching:^BOOL(CLTask *task) { return !task.isDone; }].count;
+ }
+
+ #pragma mark - Persistence
+
+ - (NSString *)filePath {
+     NSString *docs = NSSearchPathForDirectoriesInDomains(
+         NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+     return [docs stringByAppendingPathComponent:@"tasks.json"];
+ }
+
+ - (void)changed {
+     [self save];
+     [[NSNotificationCenter defaultCenter]
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 59 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+            postNotificationName:CLTaskStoreDidChangeNotification object:self];
+ }
+
+ - (void)save {
+     NSMutableArray *array = [NSMutableArray array];
+     for (CLTask *task in self.items) { [array addObject:[task toDictionary]]; }
+     NSData *data = [NSJSONSerialization dataWithJSONObject:array options:0 error:nil];
+     NSString *path = [self filePath];
+     dispatch_async(self.ioQueue, ^{               // disk write off the main thread
+         [data writeToFile:path atomically:YES];
+     });
+ }
+
+ - (void)load {
+     NSData *data = [NSData dataWithContentsOfFile:[self filePath]];
+     if (!data) { [self seedSamples]; return; }    // first launch only
+
+        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if ([json isKindOfClass:[NSArray class]]) {
+            for (NSDictionary *dict in json) {
+                CLTask *task = [CLTask taskFromDictionary:dict];
+                if (task) { [self.items addObject:task]; }
+            }
+        }
+ }
+
+ - (void)seedSamples {
+     NSDate *now = [NSDate date];
+     NSTimeInterval day = 24 * 60 * 60;
+     [self.items addObject:[[CLTask alloc] initWithTitle:@"Submit BBIT 401 assignment"
+         course:@"BBIT 401" dueDate:[now dateByAddingTimeInterval:7 * day]]];
+     [self.items addObject:[[CLTask alloc] initWithTitle:@"Prepare for CAT 1"
+         course:@"BBIT 401" dueDate:[now dateByAddingTimeInterval:3 * day]]];
+     [self.items addObject:[[CLTask alloc] initWithTitle:@"Group presentation slides"
+         course:@"General" dueDate:[now dateByAddingTimeInterval:10 * day]]];
+ }
+
+ @end
+
+
+
+
+Step 4: A tour of the language
+Add this to AppDelegate.m so that the console prints results when the app launches. Remove it once
+you have understood the output.
+AppDelegate.m (add imports, then replace didFinishLaunching)
+ #import "CLTaskStore.h"
+ #import "NSDate+CLFormat.h"
+
+ - (BOOL)application:(UIApplication *)application
+     didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+     [self runObjectiveCTour];
+     return YES;
+ }
+
+ - (void)runObjectiveCTour {
+     CLTaskStore *store = CLTaskStore.shared;
+     NSLog(@"Tasks: %lu, pending: %lu",
+           (unsigned long)store.tasks.count, (unsigned long)store.pendingCount);
+
+        // A block used as a filter
+        NSArray<CLTask *> *soon = [store tasksMatching:^BOOL(CLTask *task) {
+            return !task.isDone && [task.dueDate cl_daysFromNow] <= 7;
+        }];
+        NSLog(@"Due within a week: %@", soon);
+
+        // Messaging nil is safe: prints (null) and does not crash
+        CLTask *missing = nil;
+        NSLog(@"Title of a nil task: %@", missing.title);
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 60 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Test it
+   • Run the app and read the console. Confirm that the sample tasks are printed with the pending
+     count.
+   • Toggle the last line to send a message to a real object with a nil property, then explain the
+     difference between nil messaging and a Kotlin NullPointerException.
+   • Find tasks.json in the simulator container (print NSHomeDirectory() in the console) and open
+     it.
+   • Change the property attribute of title from copy to strong, pass in an NSMutableString, mutate
+     it afterwards and observe why copy exists.
+
+Check your understanding
+   • Explain the difference between strong and weak, and describe a situation that creates a retain
+     cycle.
+   • What is a category, and what are its limits compared with subclassing?
+   • Why is the file write dispatched to a serial queue while the array is changed on the main
+     thread?
+
+Extension task
+Add a method to CLTaskStore that returns tasks overdue by more than a day using the category, and
+write an NSLog line that prints the count.
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 61 of 77

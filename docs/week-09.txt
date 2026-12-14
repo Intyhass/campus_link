@@ -1,0 +1,347 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 9: App Publishing and Business Models
+  Session goal: turn CampusLink from a project into a product. You will add a freemium limit,
+  prepare a signed release build, and walk through the store publishing process and the business
+  models available to app developers.
+
+Key concepts to cover in class
+   • Application ID, versionCode and versionName; debug versus release builds; code shrinking and
+     obfuscation with R8.
+   • Signing: upload key, app signing by Google Play, and why the keystore must never be lost or
+     committed to Git.
+   • The Android App Bundle (.aab) and how Google Play generates device-specific APKs.
+   • Store requirements: developer account, store listing assets, privacy policy, content rating, data
+     safety declaration, target API level, testing tracks.
+   • Business models: paid, freemium, subscription, in-app purchases, advertising, sponsorship,
+     enterprise licensing.
+   • Payments in Kenya: Google Play billing for digital goods, and mobile money (such as M-Pesa
+     through the Daraja API) for physical goods and services.
+ Model                  How it earns                           Strength              Risk
+ Paid app               One-off price at install               Simple, no ads        Hard to gain first users
+ Freemium               Free core, paid extras                 Large user base       Must choose what is free
+                                                                                     carefully
+ Subscription           Recurring fee                          Predictable income    Needs continuing value; churn
+ In-app purchases       Pay per item or upgrade                Flexible              Complex to design and support
+ Advertising            Ad networks pay per view or            No cost to users      Intrusive; needs large audience
+                        click
+ Sponsorship or         Institutions or companies pay          Stable, fits campus   Depends on a few customers
+ B2B                                                           apps
+
+
+
+What we add to CampusLink
+   • PremiumManager and a free plan that allows only five tasks, with an upgrade prompt.
+   • An About screen showing the version and a simulated Premium switch.
+   • Release signing configuration, R8 shrinking and a command to build a signed app bundle.
+
+Step 1: The freemium rule
+PremiumManager.kt
+ package com.example.campuslink
+
+ import android.content.Context
+
+ object PremiumManager {
+
+      const val FREE_TASK_LIMIT = 5
+      private const val PREFS = "campuslink_prefs"
+      private const val KEY_PREMIUM = "premium"
+
+      fun isPremium(context: Context): Boolean =
+
+
+
+The Management University of Africa | School of Science and Technology                                          Page 48 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+           context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+               .getBoolean(KEY_PREMIUM, false)
+
+      fun setPremium(context: Context, value: Boolean) {
+          context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+              .edit().putBoolean(KEY_PREMIUM, value).apply()
+      }
+ }
+
+
+
+
+Step 2: The About screen
+res/values/strings.xml (additions)
+ <string name="open_about">About and Premium</string>
+ <string name="version_fmt">Version %1$s (build %2$d)</string>
+ <string name="free_plan_text">Free plan: up to 5 tasks. Premium: unlimited tasks.</string>
+ <string name="premium_switch">Premium (simulated)</string>
+ <string name="billing_note">In a real app this switch is replaced by a purchase flow built with the
+ Google Play Billing Library.</string>
+ <string name="limit_title">Free plan limit reached</string>
+ <string name="limit_message">The free plan allows %1$d tasks. Upgrade to Premium for unlimited
+ tasks.</string>
+ <string name="see_premium">See Premium</string>
+
+
+
+res/layout/activity_about.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true"
+     android:orientation="vertical"
+     android:padding="24dp">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="@string/app_name"
+          android:textSize="26sp"
+          android:textStyle="bold" />
+
+      <TextView
+          android:id="@+id/tvVersion"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp" />
+
+      <TextView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="16dp"
+          android:text="@string/free_plan_text" />
+
+      <com.google.android.material.materialswitch.MaterialSwitch
+          android:id="@+id/switchPremium"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="24dp"
+          android:text="@string/premium_switch" />
+
+     <TextView
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_marginTop="8dp"
+         android:text="@string/billing_note"
+         android:textSize="12sp" />
+ </LinearLayout>
+
+
+
+AboutActivity.kt
+ package com.example.campuslink
+
+ import android.os.Bundle
+ import androidx.appcompat.app.AppCompatActivity
+
+
+
+
+The Management University of Africa | School of Science and Technology                    Page 49 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ import androidx.core.content.pm.PackageInfoCompat
+ import com.example.campuslink.databinding.ActivityAboutBinding
+
+ class AboutActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityAboutBinding
+
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          binding = ActivityAboutBinding.inflate(layoutInflater)
+          setContentView(binding.root)
+          supportActionBar?.setDisplayHomeAsUpEnabled(true)
+
+           val info = packageManager.getPackageInfo(packageName, 0)
+           val build = PackageInfoCompat.getLongVersionCode(info)
+           binding.tvVersion.text = getString(R.string.version_fmt, info.versionName, build)
+
+           binding.switchPremium.isChecked = PremiumManager.isPremium(this)
+           binding.switchPremium.setOnCheckedChangeListener { _, checked ->
+               PremiumManager.setPremium(this, checked)
+           }
+      }
+ }
+
+
+
+app/src/main/AndroidManifest.xml (inside application)
+ <activity
+     android:name=".AboutActivity"
+     android:exported="false"
+     android:parentActivityName=".MainActivity" />
+
+
+
+res/layout/fragment_more.xml (add below the portal button)
+ <Button
+     android:id="@+id/btnAbout"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_marginTop="8dp"
+     android:text="@string/open_about" />
+
+
+
+MoreFragment.kt (add inside onViewCreated)
+ binding.btnAbout.setOnClickListener {
+     startActivity(Intent(requireContext(), AboutActivity::class.java))
+ }
+
+
+
+Now enforce the limit in TasksFragment. Replace the fabAdd click listener and add the imports for
+Intent:
+TasksFragment.kt (replace the fabAdd listener; import android.content.Intent)
+ binding.fabAdd.setOnClickListener {
+     val count = vm.tasks.value.orEmpty().size
+     val premium = PremiumManager.isPremium(requireContext())
+     if (!premium && count >= PremiumManager.FREE_TASK_LIMIT) {
+         MaterialAlertDialogBuilder(requireContext())
+              .setTitle(R.string.limit_title)
+              .setMessage(getString(R.string.limit_message, PremiumManager.FREE_TASK_LIMIT))
+              .setPositiveButton(R.string.see_premium) { _, _ ->
+                  startActivity(Intent(requireContext(), AboutActivity::class.java))
+              }
+              .setNegativeButton(android.R.string.cancel, null)
+              .show()
+     } else {
+         showAddDialog()
+     }
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology                         Page 50 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 3: Prepare a signed release build
+Create an upload key once, and keep the file and its passwords somewhere safe outside the project
+folder:
+Terminal (run once)
+ keytool -genkeypair -v -keystore campuslink-upload.jks -keyalg RSA \
+   -keysize 2048 -validity 10000 -alias upload
+
+
+
+Create keystore.properties in the project root (next to settings.gradle.kts) and add that file name to
+.gitignore so the passwords are never committed:
+keystore.properties
+ storeFile=/full/path/to/campuslink-upload.jks
+ storePassword=your-store-password
+ keyAlias=upload
+ keyPassword=your-key-password
+
+
+
+app/build.gradle.kts (imports at the very top, then the changes inside android)
+ import java.io.FileInputStream
+ import java.util.Properties
+
+ val keystoreProps = Properties().apply {
+     val f = rootProject.file("keystore.properties")
+     if (f.exists()) load(FileInputStream(f))
+ }
+
+ android {
+     defaultConfig {
+         versionCode = 1
+         versionName = "1.0.0"
+     }
+
+      signingConfigs {
+          create("release") {
+              if (keystoreProps.isNotEmpty()) {
+                  storeFile = file(keystoreProps["storeFile"] as String)
+                  storePassword = keystoreProps["storePassword"] as String
+                  keyAlias = keystoreProps["keyAlias"] as String
+                  keyPassword = keystoreProps["keyPassword"] as String
+              }
+          }
+      }
+
+      buildTypes {
+          release {
+              isMinifyEnabled = true
+              isShrinkResources = true
+              proguardFiles(
+                   getDefaultProguardFile("proguard-android-optimize.txt"),
+                   "proguard-rules.pro"
+              )
+              signingConfig = signingConfigs.getByName("release")
+          }
+      }
+ }
+
+
+
+Build the bundle from Android Studio (Build, Generate Signed App Bundle) or from the terminal:
+Terminal
+ ./gradlew bundleRelease
+
+
+
+The bundle is created at app/build/outputs/bundle/release/app-release.aab. Test the release build
+on a device before uploading, because R8 can remove code that is only used through reflection.
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 51 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 4: Publishing checklist
+ Step              Google Play (Android)                                 App Store (iOS, Week 10 onwards)
+ Account           Google Play Console developer account (one-           Apple Developer Program (annual fee)
+                   time registration fee)
+ Build             Signed .aab, unique applicationId, versionCode        Archive in Xcode, unique bundle identifier,
+                   increased on each upload                              build number increased on each upload
+ Store listing     Title, short and full description, icon, feature      Name, subtitle, description, icon, screenshots
+                   graphic, screenshots                                  for required device sizes
+ Policies          Privacy policy, data safety form, content rating,     Privacy policy, privacy nutrition labels, age
+                   target API level requirement                          rating, App Review Guidelines
+ Testing           Internal, closed and open testing tracks before       TestFlight internal and external testing
+                   production
+ Review and        Automated and manual review, staged rollout           App Review, phased release available
+ release           available
+
+
+Fees, testing requirements for new developer accounts and target API levels change from time to
+time. Always confirm the current rules on the Play Console and Apple Developer websites before
+you plan a launch.
+
+Test it
+   • Add tasks until you have five, then confirm that the sixth attempt shows the upgrade dialog.
+     Open About, switch Premium on, and confirm that the limit disappears.
+   • Change versionName and versionCode, rebuild, and confirm that the About screen shows the
+     new values.
+   • Build the release variant and install it. Compare its size and start-up with the debug build.
+
+Check your understanding
+   • Why should the upload keystore and its passwords stay out of Git?
+   • Choose a business model for CampusLink at your university and defend your choice, including
+     one risk.
+   • What is the difference between an APK and an Android App Bundle?
+
+Extension task
+Write the store listing for CampusLink: a 30-character title, an 80-character short description, a full
+description, and a list of the screenshots you would take. Draft a one-page privacy policy that states
+what data the app stores and where.
+
+
+
+
+The Management University of Africa | School of Science and Technology                                          Page 52 of 77

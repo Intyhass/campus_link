@@ -1,0 +1,383 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 4: Building a Simple User Interface
+  Session goal: build a real, usable screen. You will create the Tasks list with RecyclerView, a form
+  with validation, and a date picker, using Material components.
+
+Key concepts to cover in class
+   • The view hierarchy: ViewGroup and View; LinearLayout, FrameLayout and ConstraintLayout.
+   • Common widgets: TextView, EditText, Button, CheckBox, ImageButton, FloatingActionButton,
+     cards.
+   • Units: dp for sizes, sp for text; why never to use px.
+   • Lists with RecyclerView, ViewHolder and DiffUtil.
+   • Dialogs, input validation and feedback (error text, Snackbar and Toast).
+   • Themes and styles, Material Design, accessibility (content descriptions, 48dp touch targets),
+     and configuration changes.
+
+What we add to CampusLink
+   • The Tasks tab showing all tasks, sorted with pending items first.
+   • A floating button that opens an Add Task dialog with title, course and due date.
+   • Tick to complete, and delete, on every row.
+
+Step 1: Strings
+res/values/strings.xml (additions)
+ <string name="add_task">Add task</string>
+ <string name="save">Save</string>
+ <string name="hint_title">Task title</string>
+ <string name="hint_course">Course (for example BBIT 401)</string>
+ <string name="title_required">Please enter a title</string>
+ <string name="no_tasks">No tasks yet. Tap + to add one.</string>
+ <string name="delete">Delete</string>
+
+
+
+
+Step 2: Layouts
+res/layout/item_task.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <com.google.android.material.card.MaterialCardView
+     xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_margin="6dp"
+     app:cardCornerRadius="12dp"
+     app:cardElevation="2dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:padding="8dp">
+
+           <CheckBox
+               android:id="@+id/cbDone"
+               android:layout_width="wrap_content"
+               android:layout_height="wrap_content" />
+
+           <LinearLayout
+               android:layout_width="0dp"
+
+
+
+
+The Management University of Africa | School of Science and Technology                        Page 19 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 android:layout_height="wrap_content"
+                 android:layout_weight="1"
+                 android:orientation="vertical">
+
+                 <TextView
+                     android:id="@+id/tvTitle"
+                     android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
+                     android:textSize="16sp"
+                     android:textStyle="bold" />
+
+               <TextView
+                   android:id="@+id/tvMeta"
+                   android:layout_width="match_parent"
+                   android:layout_height="wrap_content"
+                   android:textSize="13sp" />
+           </LinearLayout>
+
+         <ImageButton
+             android:id="@+id/btnDelete"
+             android:layout_width="48dp"
+             android:layout_height="48dp"
+             android:background="?attr/selectableItemBackgroundBorderless"
+             android:contentDescription="@string/delete"
+             android:src="@android:drawable/ic_menu_delete" />
+     </LinearLayout>
+ </com.google.android.material.card.MaterialCardView>
+
+
+
+res/layout/fragment_tasks.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent">
+
+      <androidx.recyclerview.widget.RecyclerView
+          android:id="@+id/recycler"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:clipToPadding="false"
+          android:padding="8dp" />
+
+      <TextView
+          android:id="@+id/tvEmpty"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_gravity="center"
+          android:text="@string/no_tasks"
+          android:visibility="gone" />
+
+     <com.google.android.material.floatingactionbutton.FloatingActionButton
+         android:id="@+id/fabAdd"
+         android:layout_width="wrap_content"
+         android:layout_height="wrap_content"
+         android:layout_gravity="bottom|end"
+         android:layout_margin="16dp"
+         android:contentDescription="@string/add_task"
+         android:src="@android:drawable/ic_input_add" />
+ </FrameLayout>
+
+
+
+res/layout/dialog_add_task.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:orientation="vertical"
+     android:padding="24dp">
+
+      <com.google.android.material.textfield.TextInputLayout
+          android:id="@+id/tilTitle"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:hint="@string/hint_title">
+
+           <com.google.android.material.textfield.TextInputEditText
+
+
+
+
+The Management University of Africa | School of Science and Technology        Page 20 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+              android:id="@+id/etTitle"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:inputType="textCapSentences" />
+      </com.google.android.material.textfield.TextInputLayout>
+
+      <com.google.android.material.textfield.TextInputLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:hint="@string/hint_course">
+
+          <com.google.android.material.textfield.TextInputEditText
+              android:id="@+id/etCourse"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:inputType="textCapCharacters" />
+      </com.google.android.material.textfield.TextInputLayout>
+
+     <Button
+         android:id="@+id/btnDate"
+         style="@style/Widget.Material3.Button.OutlinedButton"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:layout_marginTop="16dp" />
+ </LinearLayout>
+
+
+
+
+Step 3: The adapter
+TaskAdapter.kt
+ package com.example.campuslink
+
+ import android.graphics.Paint
+ import android.text.format.DateFormat
+ import android.view.LayoutInflater
+ import android.view.ViewGroup
+ import androidx.recyclerview.widget.DiffUtil
+ import androidx.recyclerview.widget.ListAdapter
+ import androidx.recyclerview.widget.RecyclerView
+ import com.example.campuslink.databinding.ItemTaskBinding
+
+ class TaskAdapter(
+     private val onToggle: (Task) -> Unit,
+     private val onDelete: (Task) -> Unit
+ ) : ListAdapter<Task, TaskAdapter.VH>(Diff) {
+
+      object Diff : DiffUtil.ItemCallback<Task>() {
+          override fun areItemsTheSame(a: Task, b: Task) = a.id == b.id
+          override fun areContentsTheSame(a: Task, b: Task) = a == b
+      }
+
+      class VH(val b: ItemTaskBinding) : RecyclerView.ViewHolder(b.root)
+
+      override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+          VH(ItemTaskBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+      override fun onBindViewHolder(holder: VH, position: Int) {
+          val task = getItem(position)
+          with(holder.b) {
+              tvTitle.text = task.title
+              val due = DateFormat.format("EEE, d MMM", task.dueDate)
+              tvMeta.text = "${task.course} | Due $due"
+
+                 tvTitle.paintFlags =
+                     if (task.done) tvTitle.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                     else tvTitle.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+
+                 cbDone.setOnCheckedChangeListener(null)   // avoid firing while recycling
+                 cbDone.isChecked = task.done
+                 cbDone.setOnCheckedChangeListener { _, _ -> onToggle(task) }
+
+                 btnDelete.setOnClickListener { onDelete(task) }
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 21 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+           }
+      }
+ }
+
+
+
+
+Step 4: TasksFragment
+TasksFragment.kt
+ package com.example.campuslink
+
+ import android.content.DialogInterface
+ import android.os.Bundle
+ import android.text.format.DateFormat
+ import android.view.LayoutInflater
+ import android.view.View
+ import android.view.ViewGroup
+ import androidx.fragment.app.Fragment
+ import androidx.fragment.app.activityViewModels
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import com.example.campuslink.databinding.DialogAddTaskBinding
+ import com.example.campuslink.databinding.FragmentTasksBinding
+ import com.google.android.material.datepicker.MaterialDatePicker
+ import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+ class TasksFragment : Fragment() {
+
+      private var _binding: FragmentTasksBinding? = null
+      private val binding get() = _binding!!
+      private val vm: TaskViewModel by activityViewModels()
+
+      override fun onCreateView(
+          inflater: LayoutInflater,
+          container: ViewGroup?,
+          savedInstanceState: Bundle?
+      ): View {
+          _binding = FragmentTasksBinding.inflate(inflater, container, false)
+          return binding.root
+      }
+
+      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+          val adapter = TaskAdapter(
+              onToggle = { vm.toggle(it.id) },
+              onDelete = { vm.delete(it.id) }
+          )
+          binding.recycler.layoutManager = LinearLayoutManager(requireContext())
+          binding.recycler.adapter = adapter
+
+           vm.tasks.observe(viewLifecycleOwner) { list ->
+               adapter.submitList(list)
+               binding.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+           }
+           binding.fabAdd.setOnClickListener { showAddDialog() }
+      }
+
+      private fun showAddDialog() {
+          val form = DialogAddTaskBinding.inflate(layoutInflater)
+          var dueMillis = System.currentTimeMillis() + 24L * 60 * 60 * 1000
+          form.btnDate.text = DateFormat.format("EEE, d MMM yyyy", dueMillis)
+
+           form.btnDate.setOnClickListener {
+               val picker = MaterialDatePicker.Builder.datePicker()
+                   .setTitleText("Due date")
+                   .build()
+               picker.addOnPositiveButtonClickListener { selection ->
+                   dueMillis = selection
+                   form.btnDate.text = DateFormat.format("EEE, d MMM yyyy", selection)
+               }
+               picker.show(childFragmentManager, "date")
+           }
+
+           val dialog = MaterialAlertDialogBuilder(requireContext())
+               .setTitle(R.string.add_task)
+               .setView(form.root)
+               .setNegativeButton(android.R.string.cancel, null)
+               .setPositiveButton(R.string.save, null)   // set below to control closing
+
+
+
+The Management University of Africa | School of Science and Technology                        Page 22 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 .create()
+
+           dialog.setOnShowListener {
+               dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                   val title = form.etTitle.text.toString().trim()
+                   val course = form.etCourse.text.toString().trim()
+                   if (title.isEmpty()) {
+                       form.tilTitle.error = getString(R.string.title_required)
+                   } else {
+                       vm.add(title, course.ifEmpty { "General" }, dueMillis)
+                       dialog.dismiss()
+                   }
+               }
+           }
+           dialog.show()
+       }
+
+       override fun onDestroyView() {
+           super.onDestroyView()
+           _binding = null
+       }
+ }
+
+
+
+Finally, in MainActivity change the tasks line so the real fragment is used:
+MainActivity.kt (one line changes)
+ R.id.nav_tasks -> TasksFragment()
+
+
+
+
+Test it
+     • Add a task with an empty title and confirm that the error message appears and the dialog
+       stays open.
+     • Add tasks with different dates and confirm the sort order. Tick one and confirm it moves
+       below the pending tasks with a strike-through.
+     • Rotate the phone: the list survives because the ViewModel outlives the Fragment view. Open
+       the Home tab and confirm the pending count updated.
+     • Turn on TalkBack and confirm that the delete button is announced.
+
+Check your understanding
+     • Explain why RecyclerView reuses row views, and what bug appears if you forget
+       cbDone.setOnCheckedChangeListener(null) before setting isChecked.
+     • What is the difference between dp and sp, and when would a user notice the difference?
+     • Why do we set the positive button listener inside setOnShowListener instead of passing it to
+       setPositiveButton?
+
+Extension task
+Create res/layout-land/fragment_tasks.xml that shows the list in two columns (use
+GridLayoutManager with spanCount 2 when the width is large). Then add swipe-to-delete with
+ItemTouchHelper and an Undo action on a Snackbar.
+
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 23 of 77

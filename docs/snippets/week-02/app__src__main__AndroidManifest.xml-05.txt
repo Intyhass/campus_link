@@ -1,0 +1,4 @@
+<activity
+    android:name=".DeviceInfoActivity"
+    android:exported="false"
+    android:parentActivityName=".MainActivity" />

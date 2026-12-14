@@ -1,0 +1,28 @@
+package com.example.campuslink
+
+class TaskRepository {
+
+     private val items = mutableListOf(
+         Task(1, "Submit BBIT 401 assignment", "BBIT 401", daysFromNow(7)),
+         Task(2, "Prepare for CAT 1", "BBIT 401", daysFromNow(3)),
+         Task(3, "Group presentation slides", "General", daysFromNow(10))
+     )
+
+     fun all(): List<Task> = items.toList()
+
+     fun add(task: Task) {
+         items.add(task)
+     }
+
+     fun toggle(id: Long) {
+         val i = items.indexOfFirst { it.id == id }
+         if (i >= 0) items[i] = items[i].copy(done = !items[i].done)
+     }
+
+     fun delete(id: Long) {
+         items.removeAll { it.id == id }
+     }
+
+     private fun daysFromNow(days: Int): Long =
+         System.currentTimeMillis() + days * 24L * 60 * 60 * 1000
+}

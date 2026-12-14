@@ -1,0 +1,5 @@
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+<receiver
+    android:name=".ReminderReceiver"
+    android:exported="false" />

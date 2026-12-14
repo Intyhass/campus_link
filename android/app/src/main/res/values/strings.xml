@@ -1,0 +1,47 @@
+<resources>
+    <string name="app_name">CampusLink</string>
+    <string name="welcome">Welcome to CampusLink</string>
+    <string name="enter_name">Your name</string>
+    <string name="device_info">Device &amp; Network Info</string>
+    <string name="call_help_desk">Call ICT Help Desk</string>
+    <string name="hello_guest">Hello, guest!</string>
+    <string name="hello_name">Hello, %1$s!</string>
+    <string name="no_dialer">No dialer app found on this device</string>
+<string name="nav_home">Home</string>
+<string name="nav_tasks">Tasks</string>
+<string name="nav_news">News</string>
+<string name="nav_more">More</string>
+
+<plurals name="pending_tasks">
+    <item quantity="one">%d task pending</item>
+    <item quantity="other">%d tasks pending</item>
+</plurals>
+<string name="add_task">Add task</string>
+<string name="save">Save</string>
+<string name="hint_title">Task title</string>
+<string name="hint_course">Course (for example BBIT 401)</string>
+<string name="title_required">Please enter a title</string>
+<string name="no_tasks">No tasks yet. Tap + to add one.</string>
+<string name="delete">Delete</string>
+<string name="offline_banner">You are offline</string>
+<string name="test_reminder">Send a test reminder (10 seconds)</string>
+<string name="test_reminder_text">This is a CampusLink test reminder</string>
+<string name="reminder_set">Reminder set. Lock or leave the app and wait.</string>
+<string name="open_lab">Background Lab</string>
+<string name="lab_freeze">Slow job on the MAIN thread</string>
+<string name="lab_thread">Slow job on a WORKER thread</string>
+<string name="lab_service">Start service in another process</string>
+<string name="lab_export">Export tasks to CSV (coroutine)</string>
+<string name="lab_cancel">Cancel export</string>
+<string name="open_portal">Student portal (WebView)</string>
+<string name="open_about">About and Premium</string>
+<string name="version_fmt">Version %1$s (build %2$d)</string>
+<string name="free_plan_text">Free plan: up to 5 tasks. Premium: unlimited tasks.</string>
+<string name="premium_switch">Premium (simulated)</string>
+<string name="billing_note">In a real app this switch is replaced by a purchase flow built with the
+Google Play Billing Library.</string>
+<string name="limit_title">Free plan limit reached</string>
+<string name="limit_message">The free plan allows %1$d tasks. Upgrade to Premium for unlimited
+tasks.</string>
+<string name="see_premium">See Premium</string>
+</resources>

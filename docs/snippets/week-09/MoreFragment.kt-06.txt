@@ -1,0 +1,3 @@
+binding.btnAbout.setOnClickListener {
+    startActivity(Intent(requireContext(), AboutActivity::class.java))
+}

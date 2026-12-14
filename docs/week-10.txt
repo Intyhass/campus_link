@@ -1,0 +1,197 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 10: Introduction to the iOS Platform
+  Session goal: understand how iOS is organised and how an iOS app starts and moves between
+  states, then begin CampusLink for iPhone with a Device Info screen. From this week the same app
+  is rebuilt in Objective-C so that you can compare the two platforms.
+
+Key concepts to cover in class
+   • iOS architecture layers: Cocoa Touch (UIKit), Media, Core Services (Foundation), Core OS.
+   • Tools: Xcode, the iOS Simulator, Interface Builder versus programmatic UI, Instruments for
+     profiling.
+   • App states: not running, inactive, active, background, suspended. Scene lifecycle callbacks
+     (UISceneDelegate) and the AppDelegate.
+   • The Model-View-Controller pattern as used by UIKit.
+   • Sandboxing, entitlements, permissions through Info.plist usage descriptions, and code signing.
+ Concept               Android (Weeks 1 to 9)                            iOS (Weeks 10 to 13)
+ Screen                Activity or Fragment                              UIViewController
+ Layout                XML, ConstraintLayout                             Auto Layout, UIStackView
+ Entry point           Application and launcher Activity                 main.m, AppDelegate, SceneDelegate
+ Lifecycle             onCreate, onStart, onResume ...                   viewDidLoad, viewWillAppear, scene callbacks
+ Language              Kotlin (or Java)                                  Objective-C (or Swift)
+
+
+
+What we add to CampusLink for iPhone
+   •   A new Xcode project using Objective-C and UIKit.
+   •   A programmatic app start-up (no storyboard).
+   •   DeviceInfoViewController showing device, screen and resource information.
+   •   Lifecycle logging with NSLog.
+
+Step 1: Create the project
+   • In Xcode choose File, New, Project, iOS, App.
+   • Product Name: CampusLink. Organization Identifier: com.example. Interface: Storyboard.
+     Language: Objective-C. Untick the tests option for now.
+   • In the project settings set the minimum deployment target to iOS 15.0 and choose an iPhone
+     simulator. Run once to confirm a blank white screen appears.
+
+Step 2: Remove the storyboard so the UI is built in code
+   • Delete Main.storyboard (Move to Trash).
+   • In the target Info tab remove the row Main storyboard file base name.
+   • Under Application Scene Manifest, Scene Configuration, Application Session Role, Item 0,
+     delete the row Storyboard Name.
+
+
+
+
+The Management University of Africa | School of Science and Technology                                           Page 53 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 3: DeviceInfoViewController
+Create a new Cocoa Touch Class named DeviceInfoViewController, subclass of UIViewController,
+language Objective-C.
+DeviceInfoViewController.h
+ #import <UIKit/UIKit.h>
+
+ NS_ASSUME_NONNULL_BEGIN
+
+ @interface DeviceInfoViewController : UIViewController
+ @end
+
+ NS_ASSUME_NONNULL_END
+
+
+
+DeviceInfoViewController.m
+ #import "DeviceInfoViewController.h"
+
+ @interface DeviceInfoViewController ()
+ @property (nonatomic, strong) UITextView *textView;
+ @end
+
+ @implementation DeviceInfoViewController
+
+ - (void)viewDidLoad {
+     [super viewDidLoad];
+     self.title = @"Device Info";
+     self.view.backgroundColor = [UIColor systemBackgroundColor];
+
+      self.textView = [[UITextView alloc] init];
+      self.textView.translatesAutoresizingMaskIntoConstraints = NO;
+      self.textView.editable = NO;
+      self.textView.backgroundColor = [UIColor clearColor];
+      self.textView.font = [UIFont monospacedSystemFontOfSize:14
+                                                       weight:UIFontWeightRegular];
+      [self.view addSubview:self.textView];
+
+      UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+      [NSLayoutConstraint activateConstraints:@[
+          [self.textView.topAnchor constraintEqualToAnchor:safe.topAnchor constant:16],
+          [self.textView.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+          [self.textView.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+          [self.textView.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-16]
+      ]];
+
+      self.textView.text = [self deviceSummary];
+ }
+
+ - (NSString *)deviceSummary {
+     UIDevice *device = [UIDevice currentDevice];
+     UIScreen *screen = [UIScreen mainScreen];   // deprecated in iOS 16, fine here
+     NSProcessInfo *info = [NSProcessInfo processInfo];
+
+      return [NSString stringWithFormat:
+          @"=== DEVICE ===\n"
+          @"Name      : %@\n"
+          @"Model     : %@\n"
+          @"System    : %@ %@\n\n"
+          @"=== DISPLAY ===\n"
+          @"Points    : %.0f x %.0f\n"
+          @"Scale     : %.0fx\n\n"
+          @"=== RESOURCES ===\n"
+          @"CPU cores : %lu\n"
+          @"RAM       : %.1f GB\n"
+          @"Low power : %@\n",
+          device.name, device.model, device.systemName, device.systemVersion,
+          screen.bounds.size.width, screen.bounds.size.height, screen.scale,
+          (unsigned long)info.activeProcessorCount,
+          info.physicalMemory / 1073741824.0,
+          info.isLowPowerModeEnabled ? @"YES" : @"NO"];
+ }
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 54 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+ @end
+
+
+
+
+Step 4: Start the app from SceneDelegate
+SceneDelegate.m (replace the willConnect method and add the import)
+ #import "DeviceInfoViewController.h"
+
+ - (void)scene:(UIScene *)scene
+     willConnectToSession:(UISceneSession *)session
+                  options:(UISceneConnectionOptions *)connectionOptions {
+     if (![scene isKindOfClass:[UIWindowScene class]]) { return; }
+
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
+
+        UINavigationController *nav = [[UINavigationController alloc]
+            initWithRootViewController:[[DeviceInfoViewController alloc] init]];
+        self.window.rootViewController = nav;
+        [self.window makeKeyAndVisible];
+ }
+
+
+
+
+Step 5: Watch the lifecycle
+Add one NSLog line inside each of these existing methods of SceneDelegate.m and run the app while
+watching the Xcode debug console.
+SceneDelegate.m (one line in each existing method)
+ - (void)sceneDidBecomeActive:(UIScene *)scene                     { NSLog(@"scene: active"); }
+ - (void)sceneWillResignActive:(UIScene *)scene                    { NSLog(@"scene: resign active"); }
+ - (void)sceneWillEnterForeground:(UIScene *)scene                 { NSLog(@"scene: foreground"); }
+ - (void)sceneDidEnterBackground:(UIScene *)scene                  { NSLog(@"scene: background"); }
+
+
+
+Also add NSLog calls in viewDidLoad, and override viewWillAppear: and viewDidAppear: in
+DeviceInfoViewController to log them.
+
+Test it
+     • Run on the simulator. Change the device model (iPhone SE, iPhone Pro Max) and compare the
+       Points and Scale values.
+     • Press the Home gesture (Device menu, Home) and return. Record the sequence of lifecycle
+       messages.
+     • Rotate the simulator and confirm the text still fits, because it is pinned to the safe area.
+     • Compare this screen with the Android Device Info screen from Week 1. Which values are
+       available on both, and which are not?
+
+Check your understanding
+     • Draw the four iOS layers and place UIKit, Foundation and the kernel on them.
+     • What is the difference between the inactive and active states, and give one event that causes
+       the inactive state.
+     • Why did we delete the storyboard, and what two places had to change?
+
+Extension task
+Add a line that shows the battery level and state. You must set
+UIDevice.currentDevice.batteryMonitoringEnabled to YES first. Which Android class did you use for
+the same job?
+
+
+The Management University of Africa | School of Science and Technology                                   Page 55 of 77

@@ -1,0 +1,6 @@
+<uses-permission android:name="android.permission.INTERNET" />
+
+<activity
+    android:name=".PortalActivity"
+    android:exported="false"
+    android:parentActivityName=".MainActivity" />

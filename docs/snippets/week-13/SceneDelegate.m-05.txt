@@ -1,0 +1,3 @@
+[self navWithRoot:[[AnnouncementsViewController alloc]
+                      initWithStyle:UITableViewStylePlain]
+            title:@"News" symbol:@"newspaper"],

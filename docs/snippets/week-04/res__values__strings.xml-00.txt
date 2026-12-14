@@ -1,0 +1,7 @@
+<string name="add_task">Add task</string>
+<string name="save">Save</string>
+<string name="hint_title">Task title</string>
+<string name="hint_course">Course (for example BBIT 401)</string>
+<string name="title_required">Please enter a title</string>
+<string name="no_tasks">No tasks yet. Tap + to add one.</string>
+<string name="delete">Delete</string>

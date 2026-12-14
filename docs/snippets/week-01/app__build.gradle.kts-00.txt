@@ -1,0 +1,6 @@
+android {
+    // ... keep the existing settings ...
+    buildFeatures {
+        viewBinding = true
+    }
+}

@@ -1,0 +1,8 @@
+.gradle/
+**/build/
+local.properties
+*.jks
+keystore.properties
+DerivedData/
+xcuserdata/
+.DS_Store

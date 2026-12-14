@@ -1,0 +1,10 @@
+fun add(title: String, course: String, dueDate: Long) {
+    val task = Task(System.currentTimeMillis(), title, course, dueDate)
+    repo.add(task)
+    refresh()
+
+     val remindAt = dueDate - 12L * 60 * 60 * 1000
+     if (remindAt > System.currentTimeMillis()) {
+         ReminderScheduler.schedule(getApplication<Application>(), task.id.toInt(), title, remindAt)
+     }
+}

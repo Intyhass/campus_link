@@ -1,0 +1,19 @@
+<ProgressBar
+    android:id="@+id/progress"
+    style="?android:attr/progressBarStyleHorizontal"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="16dp"
+    android:max="100" />
+
+<Button
+    android:id="@+id/btnExport"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="@string/lab_export" />
+
+<Button
+    android:id="@+id/btnCancel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="@string/lab_cancel" />

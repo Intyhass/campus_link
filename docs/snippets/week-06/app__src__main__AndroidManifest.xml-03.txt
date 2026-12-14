@@ -1,0 +1,9 @@
+<service
+    android:name=".ProcessDemoService"
+    android:exported="false"
+    android:process=":sync" />
+
+<activity
+    android:name=".LabActivity"
+    android:exported="false"
+    android:parentActivityName=".MainActivity" />

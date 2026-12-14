@@ -1,0 +1,413 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 6: Processes and Threads
+  Session goal: see for yourself what the main thread is, why blocking it freezes the app, and how
+  worker threads and separate processes change what your code can do.
+
+Key concepts to cover in class
+   • Each app runs in its own Linux process with its own virtual machine; the process is created
+     when a component starts and may be killed when memory is needed.
+   • Process importance: foreground, visible, service, cached. Why a killed process loses all in-
+     memory state.
+   • The main (UI) thread, the Looper and the message queue; only the main thread may touch
+     views.
+   • Application Not Responding (ANR): the system shows a dialog if the main thread does not
+     respond in time (about 5 seconds for input).
+   • Worker threads: Thread, Runnable, Executor, and posting results back with Handler or
+     runOnUiThread.
+   • The android:process attribute and Binder inter-process communication (overview only).
+
+What we add to CampusLink
+   • A Background Lab screen, opened from the More tab, with a live ticker so a frozen UI is
+     obvious.
+   • Buttons that run the same slow job on the main thread, on a worker thread, and in a service
+     running in a separate process.
+   • Real use of threads: tasks are now saved to a JSON file and loaded from it without touching
+     the main thread.
+
+Step 1: Save and load tasks off the UI thread
+Replace TaskRepository.kt. The list is only changed on the main thread. Disk work runs on a single
+background executor, and results are posted back with a Handler.
+TaskRepository.kt (replace completely)
+ package com.example.campuslink
+
+ import android.content.Context
+ import android.os.Handler
+ import android.os.Looper
+ import org.json.JSONArray
+ import org.json.JSONObject
+ import java.io.File
+ import java.util.concurrent.Executors
+
+ class TaskRepository(context: Context) {
+
+      private val file = File(context.filesDir, "tasks.json")
+      private val io = Executors.newSingleThreadExecutor()
+      private val main = Handler(Looper.getMainLooper())
+      private val items = mutableListOf<Task>()      // changed on the main thread only
+
+      /** Reads the file on a worker thread, then calls back on the UI thread. */
+      fun load(onLoaded: (List<Task>) -> Unit) {
+          io.execute {
+              val loaded = readFromDisk()
+              main.post {
+                  items.clear()
+                  items.addAll(loaded)
+                  onLoaded(all())
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 31 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+                 }
+           }
+      }
+
+      fun all(): List<Task> = items.toList()
+
+      fun add(task: Task) {
+          items.add(task)
+          save()
+      }
+
+      fun toggle(id: Long) {
+          val i = items.indexOfFirst { it.id == id }
+          if (i >= 0) items[i] = items[i].copy(done = !items[i].done)
+          save()
+      }
+
+      fun delete(id: Long) {
+          items.removeAll { it.id == id }
+          save()
+      }
+
+      private fun save() {
+          val json = toJson(all())                                // snapshot taken on the UI thread
+          io.execute { file.writeText(json) }                     // slow disk write on the worker
+      }
+
+      private fun readFromDisk(): List<Task> {
+          if (!file.exists()) return sampleTasks()
+          return try {
+              fromJson(file.readText())
+          } catch (e: Exception) {
+              sampleTasks()
+          }
+      }
+
+      private fun toJson(list: List<Task>): String {
+          val array = JSONArray()
+          list.forEach { t ->
+              array.put(
+                  JSONObject()
+                      .put("id", t.id)
+                      .put("title", t.title)
+                      .put("course", t.course)
+                      .put("due", t.dueDate)
+                      .put("done", t.done)
+              )
+          }
+          return array.toString()
+      }
+
+      private fun fromJson(text: String): List<Task> {
+          val array = JSONArray(text)
+          return (0 until array.length()).map { i ->
+              val o = array.getJSONObject(i)
+              Task(
+                  o.getLong("id"), o.getString("title"), o.getString("course"),
+                  o.getLong("due"), o.getBoolean("done")
+              )
+          }
+      }
+
+      private fun sampleTasks(): List<Task> = listOf(
+          Task(1, "Submit BBIT 401 assignment", "BBIT 401", daysFromNow(7)),
+          Task(2, "Prepare for CAT 1", "BBIT 401", daysFromNow(3)),
+          Task(3, "Group presentation slides", "General", daysFromNow(10))
+      )
+
+      private fun daysFromNow(days: Int): Long =
+          System.currentTimeMillis() + days * 24L * 60 * 60 * 1000
+ }
+
+
+
+Update the top of TaskViewModel so the repository receives a Context and loads asynchronously:
+
+
+
+
+The Management University of Africa | School of Science and Technology                                 Page 32 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+TaskViewModel.kt (replace the first lines of the class)
+ class TaskViewModel(app: Application) : AndroidViewModel(app) {
+
+      private val repo = TaskRepository(app)
+      private val _tasks = MutableLiveData<List<Task>>(emptyList())
+      val tasks: LiveData<List<Task>> = _tasks
+
+      init {
+          repo.load { _tasks.value = it.sortedForDisplay() }
+      }
+
+      // add, toggle, delete and refresh stay exactly as in Week 5
+
+
+
+
+Step 2: A service in a separate process
+ProcessDemoService.kt
+ package com.example.campuslink
+
+ import android.app.Service
+ import android.content.Intent
+ import android.os.IBinder
+ import android.os.Process
+ import android.util.Log
+
+ class ProcessDemoService : Service() {
+
+      override fun onBind(intent: Intent?): IBinder? = null
+
+      override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+          Log.d("CampusLink", "Service pid=${Process.myPid()} thread=${Thread.currentThread().name}")
+          stopSelf()
+          return START_NOT_STICKY
+      }
+ }
+
+
+
+app/src/main/AndroidManifest.xml (inside application)
+ <service
+     android:name=".ProcessDemoService"
+     android:exported="false"
+     android:process=":sync" />
+
+ <activity
+     android:name=".LabActivity"
+     android:exported="false"
+     android:parentActivityName=".MainActivity" />
+
+
+
+
+Step 3: The Background Lab
+res/values/strings.xml (additions)
+ <string name="open_lab">Background Lab</string>
+ <string name="lab_freeze">Slow job on the MAIN thread</string>
+ <string name="lab_thread">Slow job on a WORKER thread</string>
+ <string name="lab_service">Start service in another process</string>
+
+
+
+res/layout/activity_lab.xml
+ <?xml version="1.0" encoding="utf-8"?>
+ <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+     android:layout_width="match_parent"
+     android:layout_height="match_parent"
+     android:fitsSystemWindows="true">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:padding="16dp">
+
+
+
+
+The Management University of Africa | School of Science and Technology                     Page 33 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+           <TextView
+               android:id="@+id/tvTick"
+               android:layout_width="wrap_content"
+               android:layout_height="wrap_content"
+               android:textSize="22sp"
+               android:textStyle="bold" />
+
+           <Button
+               android:id="@+id/btnFreeze"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:layout_marginTop="16dp"
+               android:text="@string/lab_freeze" />
+
+           <Button
+               android:id="@+id/btnThread"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:text="@string/lab_thread" />
+
+           <Button
+               android:id="@+id/btnService"
+               android:layout_width="match_parent"
+               android:layout_height="wrap_content"
+               android:text="@string/lab_service" />
+
+           <!-- Week 7 adds the export controls here -->
+
+         <TextView
+             android:id="@+id/tvLog"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:layout_marginTop="16dp"
+             android:fontFamily="monospace"
+             android:textIsSelectable="true"
+             android:textSize="12sp" />
+     </LinearLayout>
+ </ScrollView>
+
+
+
+LabActivity.kt
+ package com.example.campuslink
+
+ import android.content.Intent
+ import android.os.Bundle
+ import android.os.Handler
+ import android.os.Looper
+ import android.os.Process
+ import androidx.appcompat.app.AppCompatActivity
+ import com.example.campuslink.databinding.ActivityLabBinding
+
+ class LabActivity : AppCompatActivity() {
+
+      private lateinit var binding: ActivityLabBinding
+      private val mainHandler = Handler(Looper.getMainLooper())
+
+      // A ticker that redraws twice a second. If the UI thread is blocked it stops.
+      private val ticker = object : Runnable {
+          var n = 0
+          override fun run() {
+              binding.tvTick.text = "Tick: ${n++}"
+              mainHandler.postDelayed(this, 500)
+          }
+      }
+
+      override fun onCreate(savedInstanceState: Bundle?) {
+          super.onCreate(savedInstanceState)
+          binding = ActivityLabBinding.inflate(layoutInflater)
+          setContentView(binding.root)
+          supportActionBar?.setDisplayHomeAsUpEnabled(true)
+
+           log("UI process pid=${Process.myPid()}, thread=${Thread.currentThread().name}")
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 34 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+           binding.btnFreeze.setOnClickListener {
+               log("MAIN thread: start slow job (watch the ticker freeze)...")
+               val result = slowJob()                       // blocks the UI thread
+               log("MAIN thread: finished, result=$result")
+           }
+
+           binding.btnThread.setOnClickListener {
+               log("Starting worker thread...")
+               Thread {
+                   val name = Thread.currentThread().name
+                   val result = slowJob()                   // UI keeps ticking
+                   mainHandler.post { log("[$name] finished, result=$result") }
+               }.start()
+           }
+
+           binding.btnService.setOnClickListener {
+               startService(Intent(this, ProcessDemoService::class.java))
+               log("Service started. Check Logcat (tag CampusLink) for its pid.")
+           }
+       }
+
+       override fun onStart() {
+           super.onStart()
+           mainHandler.post(ticker)
+       }
+
+       override fun onStop() {
+           super.onStop()
+           mainHandler.removeCallbacks(ticker)
+       }
+
+       /** Stands in for a slow database query or network call. */
+       private fun slowJob(): Int {
+           Thread.sleep(4000)
+           return 42
+       }
+
+       private fun log(message: String) {
+           binding.tvLog.append(message + "\n")
+       }
+ }
+
+
+
+Finally add a button to fragment_more.xml and a click listener in MoreFragment:
+res/layout/fragment_more.xml (add below the reminder button)
+ <Button
+     android:id="@+id/btnLab"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+     android:layout_marginTop="8dp"
+     android:text="@string/open_lab" />
+
+
+
+MoreFragment.kt (add inside onViewCreated, and import android.content.Intent)
+ binding.btnLab.setOnClickListener {
+     startActivity(Intent(requireContext(), LabActivity::class.java))
+ }
+
+
+
+
+Test it
+     • Tap the main-thread button and watch the ticker stop for four seconds. Tap several times
+       during the freeze and see whether Android shows an ANR dialog.
+     • Tap the worker-thread button and confirm that the ticker keeps running and the result
+       appears after four seconds. Which thread name is printed?
+     • Tap the service button. In Logcat compare the two process IDs. Then explain why the
+       ViewModel data is not visible to that service.
+     • Add a task, force-stop the app, reopen it and confirm the task was loaded from tasks.json.
+
+
+
+The Management University of Africa | School of Science and Technology                      Page 35 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Check your understanding
+   • Why can only the main thread update views, and how does a worker thread hand results back
+     to it?
+   • What is an ANR, and what are two ways to avoid one?
+   • What information is lost when Android kills a background process, and how does your app get
+     it back?
+
+Extension task
+What can go wrong if the user adds a task before the first load has finished? Reproduce the problem
+by adding Thread.sleep(3000) to readFromDisk, then design a fix (for example queue writes until
+loading completes).
+
+
+
+
+The Management University of Africa | School of Science and Technology                   Page 36 of 77

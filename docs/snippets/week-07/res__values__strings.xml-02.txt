@@ -1,0 +1,2 @@
+<string name="lab_export">Export tasks to CSV (coroutine)</string>
+<string name="lab_cancel">Cancel export</string>

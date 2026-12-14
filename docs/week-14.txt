@@ -1,0 +1,244 @@
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Week 14: Integration, Testing and Cross-Platform
+Evaluation
+     Session goal: check that both versions of CampusLink work, write automated tests for the logic
+     you wrote, and evaluate Android and iOS development using evidence from your own builds. This
+     week supplies the material for learning outcome iv and for the term paper.
+
+Key concepts to cover in class
+     • The testing pyramid: unit tests, integration tests, UI tests. What belongs in each for a mobile
+       app.
+     • Unit testing on Android with JUnit and on iOS with XCTest; testing pure logic without launching
+       the UI.
+     • Performance and quality: startup time, memory, battery, accessibility, error handling and
+       offline behaviour.
+     • Cross-platform options and trade-offs: native (Kotlin, Objective-C or Swift), Flutter, React
+       Native, and progressive web apps.
+
+Step 1: Android unit tests
+Create app/src/test/java/com/example/campuslink/CampusLinkTest.kt. These tests run on your
+computer in seconds because they need no device.
+CampusLinkTest.kt
+ package com.example.campuslink
+
+ import org.junit.Assert.assertEquals
+ import org.junit.Test
+
+ class CampusLinkTest {
+
+       @Test
+       fun pendingTasksComeFirst_thenEarliestDueDate() {
+           val a = Task(1, "A", "X", dueDate = 300, done = false)
+           val b = Task(2, "B", "X", dueDate = 100, done = true)
+           val c = Task(3, "C", "X", dueDate = 200, done = false)
+
+           val sorted = listOf(a, b, c).sortedForDisplay()
+
+           assertEquals(listOf(3L, 1L, 2L), sorted.map { it.id })
+       }
+
+       @Test
+       fun csvField_doublesEmbeddedQuotes() {
+           val result = TaskExporter.csvField("say \"hi\"")
+           assertEquals("\"say \"\"hi\"\"\"", result)
+       }
+
+       @Test
+       fun csvField_keepsCommasInsideQuotes() {
+           assertEquals("\"Data, Structures\"", TaskExporter.csvField("Data, Structures"))
+       }
+ }
+
+
+
+Run them with Right-click, Run CampusLinkTest, or with ./gradlew test.
+
+
+
+
+The Management University of Africa | School of Science and Technology                       Page 73 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Step 2: iOS unit tests
+Add a unit test target if you unticked it in Week 10 (File, New, Target, Unit Testing Bundle). Add this
+test class to it.
+CLTaskTests.m
+ #import <XCTest/XCTest.h>
+ #import "CLTask.h"
+ #import "NSDate+CLFormat.h"
+
+ @interface CLTaskTests : XCTestCase
+ @end
+
+ @implementation CLTaskTests
+
+ - (void)testDictionaryRoundTrip {
+     NSDate *due = [NSDate dateWithTimeIntervalSince1970:1000];
+     CLTask *task = [[CLTask alloc] initWithTitle:@"Write report"
+                                           course:@"BBIT 401"
+                                          dueDate:due];
+     task.done = YES;
+
+         CLTask *copy = [CLTask taskFromDictionary:[task toDictionary]];
+
+         XCTAssertNotNil(copy);
+         XCTAssertEqualObjects(copy.taskId, task.taskId);
+         XCTAssertEqualObjects(copy.title, @"Write report");
+         XCTAssertTrue(copy.isDone);
+ }
+
+ - (void)testMalformedDictionaryReturnsNil {
+     XCTAssertNil([CLTask taskFromDictionary:@{ @"title": @123 }]);
+ }
+
+ - (void)testPastDateIsDetected {
+     NSDate *yesterday = [[NSDate date] dateByAddingTimeInterval:-24 * 60 * 60];
+     XCTAssertTrue([yesterday cl_isPast]);
+ }
+
+ @end
+
+
+
+Run with Product, Test (Command-U).
+
+Step 3: Android and iOS compared
+Complete this table from your own experience, then use it as the skeleton of the term paper. The
+right-hand columns are starting points; replace them with what you observed.
+ Criterion                 Android (Kotlin, XML views)                   iOS (Objective-C, UIKit)
+ Language and              Concise, null-safe, lambdas, extension        Verbose square-bracket syntax, manual
+ learning curve            functions                                     header files, nil messaging
+ Development tools         Android Studio on Windows, Linux or           Xcode on macOS only
+                           macOS
+ UI construction           XML layouts, ViewBinding, Material            Programmatic Auto Layout, UIKit controls
+                           components
+ Lists                     RecyclerView, Adapter, DiffUtil               UITableView data source and delegate
+ Navigation                Fragments and Intents                         Navigation and tab bar controllers, modal
+                                                                         presentation
+ App components            Activities, Services, Receivers, Providers    View controllers and app delegate callbacks,
+                                                                         notifications
+
+
+
+
+The Management University of Africa | School of Science and Technology                                     Page 74 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ Criterion                 Android (Kotlin, XML views)                       iOS (Objective-C, UIKit)
+ Background work           Threads, Executors, coroutines,                   GCD queues, NSOperation, NSURLSession
+                           WorkManager                                       tasks
+ Events from the           BroadcastReceiver, NetworkCallback                NSNotificationCenter, UserNotifications,
+ system                                                                      Network framework
+ Networking                HttpURLConnection, then libraries                 NSURLSession
+ Local storage             Files, SharedPreferences, SQLite or Room          Files, NSUserDefaults, Core Data
+ Device diversity          Very many screen sizes, OS versions and           Few devices and quick adoption of new OS
+                           manufacturers                                     versions
+ Publishing                Play Console, .aab, several testing tracks        App Store Connect, TestFlight, stricter App
+                                                                             Review
+ Business context          Larger global reach, price-sensitive markets      Higher spend per user in many markets
+                           such as Kenya
+
+
+
+Step 4: Final demonstration checklist
+ Area                                Evidence expected
+ Android build                       Runs on a device or emulator; Home, Tasks, News and More tabs work
+ Lifecycle and intents               Logcat evidence; DeviceInfo opened with an extra; dialer opened
+ Resources                           English and Swahili strings verified
+ Threads and async                   Lab screen shows frozen versus responsive UI; export can be cancelled
+ Networking                          Feed loads online and shows saved data offline
+ Broadcast receivers                 Reminder notification fires; offline banner and system messages work
+ Publishing                          Signed release bundle built; store listing and privacy policy drafted
+ iOS build                           Tasks and News tabs work; tasks persist; reminder fires; Dark Mode checked
+ Tests                               Android and iOS unit tests pass
+ Evaluation                          Completed comparison table with your own evidence
+ Repository                          Git history with a tag for every week and a README explaining how to run each
+                                     project
+
+
+
+Revision map for the examination
+ Exam theme                                    Weeks          Typical question
+ Mobile devices and networks                   1, 10          Compare 3G, 4G and 5G; list limitations of mobile devices
+                                                              and design responses
+ Platform architecture and                     2, 3, 10       Draw the Android stack; state the purpose of each
+ components                                                   component; explain the iOS layers
+ Lifecycle and Intents                         2, 10          Trace the callbacks when a user rotates the device or
+                                                              presses Home
+ User interfaces                               4, 13          Explain RecyclerView and UITableView; write a layout for a
+                                                              given screen
+ Broadcasts and notifications                  5, 12          Compare a manifest receiver with a dynamic receiver;
+                                                              explain notification channels
+
+
+
+The Management University of Africa | School of Science and Technology                                          Page 75 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+ Exam theme                                    Weeks          Typical question
+ Threads and asynchronous work                 6, 7, 11       Explain ANR; convert an AsyncTask skeleton to a coroutine;
+                                                              explain GCD
+ Internet resources                            8, 13          List failure cases of a network call and how the app handles
+                                                              them
+ Publishing and business models                9              Choose and justify a model; list the steps to publish an app
+ Objective-C                                   11, 12         Explain ARC, retain cycles, categories, protocols and blocks
+
+
+
+
+The Management University of Africa | School of Science and Technology                                          Page 76 of 77
+BBIT 401 Mobile Application Development | CampusLink Project Guide
+
+
+
+
+Appendix A: Final Project Files
+
+Android (package com.example.campuslink)
+ File                                                             Introduced in week
+ DeviceInfo.kt, MainActivity.kt                                   1, 2 (MainActivity reworked in weeks 3 and 5)
+ DeviceInfoActivity.kt                                            2
+ Task.kt, TaskRepository.kt, TaskViewModel.kt                     3 (repository and view model reworked in weeks 5 and
+                                                                  6)
+ HomeFragment.kt, PlaceholderFragment.kt                          3
+ TasksFragment.kt, TaskAdapter.kt                                 4 (limit added in week 9)
+ SystemEventsReceiver.kt, NetworkMonitor.kt,                      5
+ NotificationHelper.kt, ReminderReceiver.kt,
+ ReminderScheduler.kt, MoreFragment.kt
+ LabActivity.kt, ProcessDemoService.kt                            6 (LabActivity reworked in week 7)
+ TaskExporter.kt                                                  7
+ AnnouncementApi.kt, AnnouncementsViewModel.kt,                   8
+ AnnouncementAdapter.kt,
+ AnnouncementsFragment.kt, PortalActivity.kt
+ PremiumManager.kt, AboutActivity.kt                              9
+ CampusLinkTest.kt                                                14
+
+
+
+iOS (Objective-C)
+ File                                                            Introduced in week
+ DeviceInfoViewController, SceneDelegate,                        10 (SceneDelegate and AppDelegate extended in weeks
+ AppDelegate                                                     11 to 13)
+ CLTask, NSDate+CLFormat, CLTaskStore                            11
+ CLReminderScheduler, TasksViewController                        12
+ AddTaskViewController,                                          13
+ AnnouncementsViewController
+ CLTaskTests                                                     14
+
+
+
+
+The Management University of Africa | School of Science and Technology                                            Page 77 of 77
